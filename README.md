@@ -25,7 +25,6 @@ You need a Mac with [Node.js](https://nodejs.org) 20 or later.
 ```bash
 git clone https://github.com/chavo1/owl-camera.git
 cd owl-camera
-npm install
 npm start
 ```
 
