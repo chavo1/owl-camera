@@ -103,9 +103,10 @@ net.createServer(s => {
         ns.forEach((n, k) => {
           const l = k === ns.length - 1;
           if (n.length < 900) return pkt(0, 96, q++, n, l, ts);
-          for (let o = 1; o < n.length; o += 900) { const e = o + 900 >= n.length; pkt(0, 96, q++, Buffer.concat([Buffer.from([(n[0] & 0xe0) | 28, (o === 1 ? 128 : 0) | (e ? 64 : 0) | (n[0] & 31)]), n.subarray(o, o + 900)]), l && e, ts); }
+          for (let o = 1; o < n.length; o += 900) { if (process.env.FAKE_GAPS && span) { q++; pkt(0, 112, 7, Buffer.alloc(40, 9), true, ts + 5); } const e = o + 900 >= n.length; pkt(0, 96, q++, Buffer.concat([Buffer.from([(n[0] & 0xe0) | 28, (o === 1 ? 128 : 0) | (e ? 64 : 0) | (n[0] & 31)]), n.subarray(o, o + 900)]), l && e, ts); }
         });
         if (scale === 1) pkt(2, 0, aq++, Buffer.alloc(320, 0xff), false, i * 320);
+        if (process.env.FAKE_GAPS) q += 1; // recordings whose video packets are not numbered in sequence
       }, 40 / scale);
     }
   });

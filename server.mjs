@@ -3,7 +3,7 @@
 import http from 'node:http';
 import { randomBytes } from 'node:crypto';
 import { execFile } from 'node:child_process';
-import { readFileSync, writeFileSync, mkdirSync, createWriteStream, existsSync } from 'node:fs';
+import { appendFileSync, readFileSync, writeFileSync, mkdirSync, createWriteStream, existsSync } from 'node:fs';
 import { unlink } from 'node:fs/promises';
 import { pipeline } from 'node:stream/promises';
 import { homedir } from 'node:os';
@@ -17,6 +17,7 @@ const PAGE = new URL('./index.html', import.meta.url);
 const SAVE_DIR = process.env.OWL_SAVE_DIR || join(homedir(), 'Movies', 'Owl Camera');
 const CONFIG_DIR = process.env.OWL_CONFIG_DIR || join(homedir(), 'Library', 'Application Support', 'Owl Camera');
 const CONFIG = join(CONFIG_DIR, 'config.json');
+const LOG = join(CONFIG_DIR, 'video.log');
 const TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/;
 const sessions = new Map();
 let port = Number(process.env.PORT ?? 8110);
@@ -26,6 +27,14 @@ const time = t => { if (!TIME.test(t)) throw bad('Bad time'); return t; };
 const number = (n, min, max) => { if (!Number.isInteger(n) || n < min || n > max) throw bad('Bad number'); return n; };
 const camera = n => number(n, 1, 256);
 const track = q => camera(q.camera) * 100 + 1;
+
+// Notes about recent streams, for finding faults. Holds no login and no video.
+try { writeFileSync(LOG, ''); } catch {}
+let logged = 0;
+function log(text) {
+  if ((logged += text.length) > 1e6) return;
+  try { appendFileSync(LOG, `${new Date().toISOString()} ${text}\n`); } catch {}
+}
 
 function savedAddress() {
   try { return String(JSON.parse(readFileSync(CONFIG, 'utf8')).address || ''); } catch { return ''; }
@@ -155,14 +164,14 @@ function stream(q, s, res) {
     query = `?starttime=${compact(q.start)}&endtime=${compact(q.end)}`;
   }
   const scale = q.scale === undefined ? 1 : Number(q.scale);
-  if (![0.25, 0.5, 1, 2, 4, 8].includes(scale)) throw bad('Bad speed');
+  if (![0.25, 0.5, 1, 2, 4].includes(scale)) throw bad('Bad speed');
   res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store' });
   const { write, info } = framer(res);
   let skipping = false;
   const { rec } = s;
   const cam$ = new Rtsp({
     host: rec.host, port: rec.rtspPort, user: rec.user, pass: rec.pass,
-    path, query, scale, playback, audio: scale === 1,
+    path, query, scale, playback, audio: scale === 1, log,
     on: {
       config: codec => info({ codec }),
       ready: o => info({ ready: true, ...o }),

@@ -7,7 +7,7 @@ It does not use any Hikvision software, and has no dependencies beyond Node.js.
 ## What it does
 
 - **Live:** full quality or low bandwidth, sound, digital zoom, full screen, snapshots and recording
-- **Playback:** calendar of recorded days, clip list by kind, timeline with zoom, jump to a time, ¼× to 8× speed
+- **Playback:** calendar of recorded days, clip list by kind, timeline with zoom, jump to a time, ¼× to 4× speed
 - **Downloads:** whole clips or any part of a day, saved as MP4 files that open in QuickTime (picture only, no sound)
 - **Camera movement:** pan, tilt, zoom, focus, iris, presets, patrols, light and wiper, for cameras that support them
 - **Alerts:** motion and other alarms as the recorder reports them

@@ -50,8 +50,9 @@ export function codecString(codec, sps) {
 
 export class Rtsp {
   // on: { config(codec), frame(key, micros, data), audio(pcm), end(reason, {fatal, finished}) }
-  constructor({ host, port = 554, user, pass, path, query = '', scale = 1, audio = false, playback = false, on }) {
-    Object.assign(this, { user, pass, scale, wantAudio: audio, playback, on });
+  constructor({ host, port = 554, user, pass, path, query = '', scale = 1, audio = false, playback = false, log = () => {}, on }) {
+    Object.assign(this, { user, pass, scale, wantAudio: audio, playback, log, on });
+    this.count = { frames: 0, held: 0, gaps: 0, nal: {}, channel: {}, payload: {} };
     this.url = `rtsp://${host}:${port}${path}${query}`;
     this.buf = Buffer.alloc(0);
     this.cseq = 0;
@@ -71,6 +72,9 @@ export class Rtsp {
       : this.close('The recorder closed the connection.'));
   }
 
+  // For the log: what arrived, never any picture or login data.
+  summary() { return JSON.stringify({ ...this.count, sets: Object.keys(this.sets), codec: this.codec, videoCh: this.videoCh, audioCh: this.audioCh }); }
+
   pause() { if (!this.paused) { this.paused = true; this.sock.pause(); } }
   resume() { if (this.paused) { this.paused = false; this.sock.resume(); } }
 
@@ -78,6 +82,8 @@ export class Rtsp {
     if (this.closed) return;
     this.closed = true;
     clearInterval(this.keepalive);
+    clearTimeout(this.report);
+    this.log(`end: ${reason} ${this.summary()}`);
     for (const w of this.waiting.values()) w.reject(new Error(reason));
     // A TEARDOWN frees the recorder's stream slot at once.
     if (this.session && !this.sock.destroyed) this.send('TEARDOWN', this.base).catch(() => {});
@@ -105,6 +111,7 @@ export class Rtsp {
   async request(method, uri, headers) {
     if (this.closed) throw new Error('closed');
     let r = await this.send(method, uri, headers);
+    const note = () => { const { 'www-authenticate': _, ...h } = r.headers; this.log(`${method} ${uri} -> ${r.status} ${JSON.stringify(h)}${r.body ? `\n${r.body.trim()}` : ''}`); };
     if (r.status === 401) {
       const c = r.headers['www-authenticate'] || '';
       const nonce = /nonce="([^"]*)"/.exec(c)?.[1];
@@ -115,6 +122,7 @@ export class Rtsp {
         r = await this.send(method, uri, headers);
       }
     }
+    if (method !== 'GET_PARAMETER') note();
     if (r.status === 401 || r.status === 403) {
       throw Object.assign(new Error('The recorder refused access to this video.'), { fatal: true });
     }
@@ -129,10 +137,11 @@ export class Rtsp {
       const parts = d.body.split(/\r?\n(?=m=)/);
       const video = parts.find(m => m.startsWith('m=video'));
       if (!video) throw new Error('The recorder offered no video here.');
-      const enc = /a=rtpmap:\d+ (H264|H265)\/(\d+)/i.exec(video);
+      const enc = /a=rtpmap:(\d+) (H264|H265)\/(\d+)/i.exec(video);
       if (!enc) throw new Error('This camera uses a video format the app does not support.');
-      this.codec = enc[1].toUpperCase();
-      this.clock = Number(enc[2]);
+      this.videoType = Number(enc[1]);
+      this.codec = enc[2].toUpperCase();
+      this.clock = Number(enc[3]);
       for (const [, , v] of video.matchAll(/(sprop-[a-z-]+)=([^;\r\n]+)/g)) {
         for (const p of v.split(',')) if (p) this.remember(Buffer.from(p.trim(), 'base64'));
       }
@@ -153,6 +162,7 @@ export class Rtsp {
       const h = { Range: 'npt=0.000-' };
       if (this.scale !== 1) h.Scale = this.scale.toFixed(3);
       await this.request('PLAY', this.base, h);
+      this.report = setTimeout(() => this.log(`after 3 s: ${this.summary()}`), 3000);
       this.on.ready?.({ audio: Boolean(table) });
       this.keepalive = setInterval(() => this.request('GET_PARAMETER', this.base).catch(() => {}), 25000);
     } catch (e) {
@@ -173,6 +183,7 @@ export class Rtsp {
         const end = 4 + this.buf.readUInt16BE(2);
         if (this.buf.length < end) return;
         const ch = this.buf[1];
+        this.count.channel[ch] = (this.count.channel[ch] || 0) + 1;
         const p = this.buf.subarray(4, end);
         this.buf = this.buf.subarray(end);
         if (ch === this.videoCh) this.rtp(p);
@@ -229,9 +240,12 @@ export class Rtsp {
 
   rtp(p) {
     if (p.length < 12) return;
+    this.count.payload[p[1] & 0x7f] = (this.count.payload[p[1] & 0x7f] || 0) + 1;
+    // Recorders mix private data (type 112) into the video channel of recordings.
+    if ((p[1] & 0x7f) !== this.videoType) return;
     const seq = p.readUInt16BE(2);
     const ts = p.readUInt32BE(4);
-    if (this.seq !== undefined && seq !== ((this.seq + 1) & 0xffff)) this.lost = true;
+    if (this.seq !== undefined && seq !== ((this.seq + 1) & 0xffff)) { this.lost = true; this.count.gaps++; }
     this.seq = seq;
     if (this.ts !== undefined && ts !== this.ts) this.flush();
     this.ts = ts;
@@ -273,6 +287,7 @@ export class Rtsp {
   }
 
   nal(n) {
+    if (n.length) { const t = nalType(this.codec, n); this.count.nal[t] = (this.count.nal[t] || 0) + 1; }
     if (!n.length || this.remember(n)) return;
     const t = nalType(this.codec, n);
     if (!isPicture(this.codec, t)) return;
@@ -281,7 +296,10 @@ export class Rtsp {
   }
 
   flush() {
-    const { nals, key, lost, sets } = this;
+    const { nals, key, sets } = this;
+    // Recordings come over TCP from disk, so nothing goes missing; some recorders
+    // just number the packets with gaps. Only live video can really lose packets.
+    const lost = this.lost && !this.playback;
     this.nals = [];
     this.key = false;
     this.parts = null;
@@ -289,7 +307,7 @@ export class Rtsp {
     // After a gap, wait for the next complete key frame rather than show smears.
     if (lost) this.needKey = true;
     this.lost = false;
-    if (this.needKey !== false && (!key || lost)) return;
+    if (this.needKey !== false && (!key || lost)) { this.count.held++; return; }
     if (key) {
       if (!sets.sps || !sets.pps) return;
       this.needKey = false;
@@ -298,7 +316,7 @@ export class Rtsp {
     }
     if (this.lastTs !== undefined) this.time = (this.time || 0) + ((this.ts - this.lastTs) | 0);
     this.lastTs = this.ts;
-    this.frames = (this.frames || 0) + 1;
+    this.count.frames = this.frames = (this.frames || 0) + 1;
     const units = key ? [sets.vps, sets.sps, sets.pps, ...nals].filter(Boolean) : nals;
     this.on.frame(key, Math.round((this.time || 0) * 1e6 / this.clock), Buffer.concat(units.flatMap(n => [START, n])));
   }
