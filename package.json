@@ -1,0 +1,12 @@
+{
+  "name": "owl-camera",
+  "version": "1.0.0",
+  "description": "Mac app for watching a Hikvision video recorder, no plug-in needed",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node server.mjs --open",
+    "build": "./mac/build.sh"
+  }
+}

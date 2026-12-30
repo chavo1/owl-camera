@@ -4,6 +4,8 @@ A Mac app for watching a Hikvision video recorder (NVR), made because the record
 
 It does not use any Hikvision software, and has no dependencies beyond Node.js.
 
+![Owl Camera showing live view, with the calendar on the left and today's clips on the right](docs/screenshot.png)
+
 ## What it does
 
 - **Live:** full quality or low bandwidth, sound, digital zoom, full screen, snapshots and recording
@@ -16,17 +18,29 @@ It does not use any Hikvision software, and has no dependencies beyond Node.js.
 
 Not included: two-way talk, user accounts, network settings, recording schedules and disk formatting. Use the recorder's own page for those.
 
-## Install
+## Start
 
-You need macOS 13.3 or later, [Node.js](https://nodejs.org) 20 or later, and Apple's command line tools (`xcode-select --install`).
+You need a Mac with [Node.js](https://nodejs.org) 20 or later. There is nothing else to install.
 
 ```bash
-./mac/build.sh
+git clone https://github.com/chavo1/owl-camera.git
+cd owl-camera
+npm start
+```
+
+Your browser opens http://localhost:8110. Enter the recorder's address (for example `192.168.1.64`) and the username and password you use on the recorder's own page.
+
+Use a current version of Chrome or Safari. Press Ctrl+C in the terminal to stop. If port 8110 is taken, use another one: `PORT=8200 npm start`.
+
+## Install as a Mac app
+
+This gives you an app with its own window, which can remember your login in the Keychain. It needs macOS 13.3 or later, Node.js, and Apple's command line tools (`xcode-select --install`).
+
+```bash
+npm run build
 ```
 
 Then move `build/Owl Camera.app` to your Applications folder. macOS asks once for permission to reach devices on your network.
-
-To run it in Chrome instead, use `node server.mjs` and open http://localhost:8110.
 
 ## How it works
 

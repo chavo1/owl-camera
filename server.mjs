@@ -261,13 +261,21 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+// "npm start" also opens the page in the default browser.
+function openPage() {
+  if (process.argv.includes('--open') && process.platform === 'darwin') {
+    execFile('open', [`http://localhost:${port}`], () => {});
+  }
+}
+
 server.on('error', e => {
-  console.error(e.code === 'EADDRINUSE' ? `Already running: open http://localhost:${port}` : e.message);
+  console.error(e.code === 'EADDRINUSE' ? `Port ${port} is in use. If Owl Camera is already running, open http://localhost:${port}` : e.message);
   process.exit(1);
 });
 server.listen(port, '127.0.0.1', () => {
   port = server.address().port;
-  console.log(`Owl Camera: http://localhost:${port}`);
+  console.log(`Owl Camera: http://localhost:${port}  (press Ctrl+C to stop)`);
+  openPage();
 });
 // When started by the Mac app, stop with it.
 if (process.env.OWL_APP) process.stdin.resume().on('end', () => process.exit(0));
