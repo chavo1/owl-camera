@@ -64,12 +64,8 @@
   .well button { background: var(--card) } .well button[aria-pressed=true], .well button.dark { background: var(--black) } .well input, .well select { background: #d5d5da } .well input[type=range] { background: none }
 
   ul { list-style: none; margin: 0; padding: 0 }
-  #clips { padding: 7px; overflow: auto; scrollbar-width: none } #clips li { display: flex; align-items: center; border-radius: 18px; padding-right: 7px } #clips li > button:first-child { flex: 1; display: grid; grid-template-columns: 66px 1fr 8px; align-items: center; text-align: left; background: none; box-shadow: none; padding: 10px 8px 10px 12px; min-width: 0 }
+  #clips { min-height: 320px; padding: 7px; overflow: auto; scrollbar-width: none } #clips li { display: flex; align-items: center; border-radius: 18px; padding-right: 7px } #clips li > button:first-child { flex: 1; display: grid; grid-template-columns: 66px 1fr 8px; align-items: center; text-align: left; background: none; box-shadow: none; padding: 10px 8px 10px 12px; min-width: 0 }
   #clips b { font-size: 13px; font-weight: 500; color: #66666d } #clips small { display: block; color: var(--dim); font-size: 12px } #clips li.now { background: var(--card); box-shadow: var(--up-s) } #clips li.now b { color: var(--text); font-weight: 700 } #clips .dot { visibility: hidden } #clips .now .dot { visibility: visible }
-  #dial { width: 184px; height: 184px; margin: 2px auto; border-radius: 50%; box-shadow: var(--up); display: grid; place-items: center; position: relative }
-  #dial::before { content: ''; position: absolute; inset: 9px; border-radius: 50%; background: var(--well); box-shadow: var(--in) } #face { position: relative; width: 138px; height: 138px; border-radius: 50%; background: repeating-conic-gradient(from -.7deg, #aaaab1 0 1.4deg, transparent 1.4deg 30deg); display: grid; place-items: center }
-  #face::before { content: ''; position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(var(--card) 60%, transparent 61%); box-shadow: var(--up-s) } #face > div { position: relative; text-align: center } #dialTime { font-size: 20px } #dialNote { font-size: 10px; text-transform: uppercase; color: var(--dim) }
-  #hand { position: absolute; inset: 9px } #hand::before { content: ''; position: absolute; left: calc(50% - 5px); top: 2px; width: 10px; height: 10px; border-radius: 50%; background: var(--red); box-shadow: 0 0 0 4px #e04a5540 }
   .transport { display: flex; justify-content: space-between; align-items: center; border-radius: 40px; box-shadow: var(--up); padding: 7px 14px } .transport button:not(.dark) { background: none; box-shadow: none }
   .list { max-height: 105px; overflow: auto; display: grid; gap: 5px; font-size: 13px } .list li { display: flex; gap: 8px; align-items: center }
 
@@ -177,7 +173,6 @@
       <div class="head"><span id="listDay">Today</span><span class="tag" id="clipTitle"></span></div>
       <select id="kind" aria-label="Kind of recording" hidden></select>
       <ul id="clips" class="well fill"></ul>
-      <div id="dial"><div id="hand"></div><div id="face"><div><div id="dialTime" class="wide"></div><div id="dialNote"></div></div></div></div>
       <div class="transport" data-for="playback"><button class="round" id="prev" title="Previous clip" aria-label="Previous clip"><svg><use href="#i-prev"/></svg></button><button class="round dark" id="play"></button><button class="round" id="next" title="Next clip" aria-label="Next clip"><svg><use href="#i-next"/></svg></button></div>
       <div class="transport" data-for="live" style="justify-content:center"><button class="round dark" id="liveToggle"></button></div>
       <div class="well" data-for="playback">
@@ -481,16 +476,14 @@ $('onlyKind').onclick = () => { if ([...$('kind').options].some(o => o.value ===
 $('allKinds').onclick = () => { $('kind').value = ''; filterClips(); };
 $('newest').onclick = () => shown.length ? seek(shown.at(-1).start) : toast('There are no clips on this day.');
 $('find').onsubmit = act(async e => { e.preventDefault(); seek(timeOf($('goto').value)); });
-// Date, time and dial: the recording's time in Playback, the current time in Live.
+// Date and time: the recording's time in Playback, the current time in Live.
 function tick() {
   if (!token) return;
   const t = tab === 'playback' ? pos : nowLocal(), d = new Date(t), put = (id, s) => { if ($(id).textContent !== s) $(id).textContent = s; };
-  put('bigDate', `${pad(d.getUTCDate())}/${pad(d.getUTCMonth() + 1)}`); put('bigTime', clock(t)); put('dialTime', clock(t));
-  put('dialNote', tab === 'playback' ? (playing ? 'Playback' : 'Paused') : live ? 'Live' : 'Stopped');
+  put('bigDate', `${pad(d.getUTCDate())}/${pad(d.getUTCMonth() + 1)}`); put('bigTime', clock(t));
   put('weekday', d.toLocaleDateString('en', { weekday: 'short', timeZone: 'UTC' }));
   const th = new Date(t + (3 - (d.getUTCDay() + 6) % 7) * DAY);
   put('week', `Wk ${1 + Math.floor((th - Date.UTC(th.getUTCFullYear(), 0, 1)) / (7 * DAY))}`);
-  $('hand').style.transform = `rotate(${d.getUTCSeconds() * 6}deg)`;
 }
 setInterval(tick, 200);
 // While live, pick up new recordings as they are made.
