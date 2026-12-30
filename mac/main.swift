@@ -9,7 +9,11 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
     let server = Process(), toServer = Pipe(), fromServer = Pipe()
     var web: WKWebView!
     var origin = ""
+    #if SELFTEST
+    let service = "Owl Camera test" // never touch the real saved login
+    #else
     let service = "Owl Camera"
+    #endif
 
     func applicationDidFinishLaunching(_ note: Notification) {
         let config = WKWebViewConfiguration()
