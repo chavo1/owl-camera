@@ -37,7 +37,7 @@ function log(text) {
 
 function parseAddress(text) {
   const m = /^\s*(?:http:\/\/)?([a-z0-9.-]+)(?::(\d{1,5}))?\/?\s*$/i.exec(String(text));
-  if (!m) throw bad('Enter the recorder address, for example 192.168.1.64.');
+  if (!m) throw bad('Enter the recorder address as x.x.x.x.');
   return { address: m[1] + (m[2] ? `:${m[2]}` : ''), host: m[1], httpPort: Number(m[2] || 80) };
 }
 

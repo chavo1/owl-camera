@@ -31,7 +31,7 @@ npm start
 
 `npm install` is only needed the first time. It finishes at once, because the app uses no npm modules.
 
-Your browser opens http://localhost:8110. Enter the recorder's address (for example `192.168.1.64`) and the username and password you use on the recorder's own page.
+Your browser opens http://localhost:8110. Enter the recorder's address (`x.x.x.x`) and the username and password you use on the recorder's own page.
 
 Use a current version of Chrome or Safari. Press Ctrl+C in the terminal to stop. If port 8110 is taken, use another one: `PORT=8200 npm start`.
 
