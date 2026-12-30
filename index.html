@@ -1,0 +1,816 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Owl Camera</title>
+<style>
+  :root { color-scheme: light; --bg: #ebebed; --card: #e8e8e9; --well: #dedee2; --text: #131314; --dim: #64646b; --edge: #c4c4ca; --red: #e04a55; --black: #121213;
+    --lit: rgb(255 255 255 / .95); /* WebKit can paint pure white shadows black */
+    --up: 6px 6px 14px #c9c9d0, -6px -6px 14px var(--lit); --up-s: 3px 3px 7px rgb(201 201 208), -3px -3px 7px var(--lit); --in: inset 4px 4px 9px #c6c6cd, inset -4px -4px 9px #fafafb;
+    --wide: "SF Pro Expanded", "SF Pro Display", -apple-system, system-ui, sans-serif }
+  * { box-sizing: border-box }
+  body { margin: 0; height: 100vh; background: var(--bg); color: var(--text); font: 14px/1.4 -apple-system, system-ui, sans-serif }
+  button, input, select { font: inherit; color: inherit; border: 0; border-radius: 999px; background: var(--card); min-width: 0 }
+  button { cursor: pointer; padding: 8px 15px; box-shadow: var(--up-s); white-space: nowrap }
+  button:active:not(:disabled) { box-shadow: var(--in) } button:disabled { opacity: .4; cursor: default }
+  input, select { padding: 8px 14px; background: var(--well); box-shadow: var(--in) }
+  select { appearance: none; -webkit-appearance: none; padding-right: 32px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%2364646b' stroke-width='1.7'%3E%3Cpath d='m2.5 4.5 3.5 3.5 3.5-3.5'/%3E%3C/svg%3E") !important; background-repeat: no-repeat !important; background-position: right 13px center !important }
+  input[type=range] { padding: 0; box-shadow: none; background: none; accent-color: var(--black) } input[type=checkbox] { accent-color: var(--black) }
+  :focus-visible { outline: 2px solid var(--text); outline-offset: 2px }
+  button.dark, button[aria-pressed=true] { background: var(--black); color: #fff; box-shadow: 4px 4px 10px #bcbcc4, -4px -4px 10px var(--lit) }
+  svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; display: block }
+  .round { width: 42px; height: 42px; padding: 0; display: inline-grid; place-items: center; flex: none; position: relative } .round.small { width: 32px; height: 32px } .round.small svg { width: 14px }
+  [hidden] { display: none !important }
+  h1, h2, h3, p { margin: 0; font-weight: 500 }
+  .wide { font-family: var(--wide); font-stretch: 125%; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums }
+  .dim { color: var(--dim) } .bad { color: #b3202c } .num { font-variant-numeric: tabular-nums } .grow { flex: 1; min-width: 0 }
+  .row { display: flex; gap: 10px; align-items: center }
+  .tag { border: 1.5px solid var(--edge); border-radius: 99px; padding: 3px 11px; font-size: 11px; font-weight: 600; text-transform: uppercase; color: #4a4a50; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+  .well { background: var(--well); box-shadow: var(--in); border-radius: 22px; padding: 14px }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--red); flex: none }
+
+  #login { position: absolute; inset: 0; margin: auto; height: fit-content; display: grid; gap: 16px; width: 360px; padding: 34px; background: var(--card); border-radius: 32px; box-shadow: var(--up) }
+  #login h1 { font-size: 27px } #login label { display: grid; gap: 6px } #login label.check { display: flex; gap: 8px; align-items: center } #login input { padding: 11px 16px } #login input[type=checkbox] { padding: 0 } #signin { padding: 12px }
+
+  #app { height: 100vh; display: grid; grid-template: 58px minmax(0, 1fr) / 76px minmax(0, 1fr); gap: 14px 20px; padding: 14px 18px 18px 14px; background: var(--bg) }
+  #rail { grid-row: 1 / 3; background: var(--card); border-radius: 28px; box-shadow: var(--up); display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 12px 0 }
+  #logo { width: 52px; height: 52px; border-radius: 17px; background: var(--black); color: #fff; display: grid; place-items: center; box-shadow: 4px 4px 10px #bcbcc4; margin-bottom: 8px } #logo svg { width: 26px; height: 26px }
+  #rail button { width: 48px; height: 48px; padding: 0; display: grid; place-items: center; box-shadow: none; background: none; color: #55555c; position: relative } #rail button:hover { color: var(--text) }
+  #rail button svg { width: 21px; height: 21px } #rail [aria-selected=true] { background: var(--well); box-shadow: var(--in); color: var(--text) }
+  #rail #logout { margin-top: auto; box-shadow: var(--up-s); background: var(--card); font-weight: 600; font-size: 13px } #bell .dot { position: absolute; top: 10px; right: 11px }
+  #top { display: flex; gap: 14px; align-items: center; min-width: 0 } #top h1 { font-size: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } #goto { width: 230px; padding-left: 40px } #find { position: relative } #find svg { position: absolute; left: 14px; top: 10px; width: 16px; color: var(--dim) }
+  #snap { display: flex; gap: 8px; align-items: center; padding: 11px 20px; font-weight: 600 } #record.on { background: var(--red); color: #fff }
+
+  #player { display: grid; grid-template-columns: 282px minmax(0, 1fr) 282px; gap: 20px; min-height: 0 }
+  .card { background: var(--card); border-radius: 30px; box-shadow: var(--up); padding: 20px; min-height: 0; display: flex; flex-direction: column; gap: 14px; overflow: auto; scrollbar-width: none }
+  .card > * { flex: none } .card > .fill { flex: 1 1 0; min-height: 120px } .card > #calendar { flex: 1 0 auto; max-height: 400px }
+  .head { display: flex; gap: 6px; align-items: center; justify-content: space-between } .head > :first-child { color: var(--dim); margin-right: auto }
+  #bigDate { font-size: 50px; line-height: 1 } #bigTime { font-size: 25px; font-weight: 500; color: #7b7b82; line-height: 1.1 }
+  #latest { display: flex; align-items: center; border-radius: 40px; padding: 11px 10px 11px 22px } #latest b { font-size: 21px; font-weight: 500 } #latest .black { background: var(--black); color: #fff; border-radius: 99px; font-size: 10px; font-weight: 700; padding: 3px 9px; text-transform: uppercase }
+  .filters { display: grid; grid-template-columns: 1fr 1fr; gap: 12px } .filters button { display: flex; justify-content: space-between; gap: 6px; padding: 10px 14px } .filters span { overflow: hidden; text-overflow: ellipsis }
+  #calendar { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; row-gap: 3px; justify-items: center; align-items: center; padding: 12px 8px } #calendar span { font-size: 11px; padding: 4px 0 }
+  #calendar button { width: 31px; height: 31px; padding: 0; background: none; box-shadow: none; color: #85858c; position: relative; font-size: 13px }
+  #calendar button.has { color: var(--text); font-weight: 600 } #calendar button.has::after { content: ''; position: absolute; left: 14px; bottom: 2px; width: 4px; height: 4px; border-radius: 50%; background: var(--red) }
+  #calendar button.today { background: var(--card); box-shadow: var(--up-s) } #calendar button[aria-pressed=true] { background: var(--black); color: #fff }
+
+  #center h2 { font-size: 29px; line-height: 1.1 }
+  #frame { position: relative; overflow: hidden; background: #0d0d0e; border-radius: 22px; aspect-ratio: 16 / 9; box-shadow: 0 0 0 5px var(--card), 5px 5px 14px 4px #c3c3ca, -5px -5px 14px 4px var(--lit); touch-action: none; margin: 4px }
+  #view { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; transform-origin: 0 0 }
+  #message { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 20px; pointer-events: none; color: #d5d5d9 } #box { position: absolute; border: 2px solid var(--red); pointer-events: none }
+  .bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center }
+  #timeline { display: block; width: 100%; height: 62px; cursor: pointer; border-radius: 18px; background: var(--well); box-shadow: var(--in) }
+  .split { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 14px } .split .well { display: grid; gap: 11px; align-content: start }
+  #pad { display: grid; grid-template-columns: repeat(3, 38px); gap: 7px } #pad button { padding: 0; height: 34px } #pairs { display: grid; gap: 7px; flex: 1 } .pairs { display: grid; grid-template-columns: 1fr 38px 38px; gap: 7px; align-items: center } .pairs button { padding: 0; height: 34px }
+  .well button { background: var(--card) } .well button[aria-pressed=true], .well button.dark { background: var(--black) } .well input, .well select { background: #d5d5da } .well input[type=range] { background: none }
+
+  ul { list-style: none; margin: 0; padding: 0 }
+  #clips { padding: 7px; overflow: auto; scrollbar-width: none } #clips li { display: flex; align-items: center; border-radius: 18px; padding-right: 7px } #clips li > button:first-child { flex: 1; display: grid; grid-template-columns: 66px 1fr 8px; align-items: center; text-align: left; background: none; box-shadow: none; padding: 10px 8px 10px 12px; min-width: 0 }
+  #clips b { font-size: 13px; font-weight: 500; color: #66666d } #clips small { display: block; color: var(--dim); font-size: 12px } #clips li.now { background: var(--card); box-shadow: var(--up-s) } #clips li.now b { color: var(--text); font-weight: 700 } #clips .dot { visibility: hidden } #clips .now .dot { visibility: visible }
+  #dial { width: 184px; height: 184px; margin: 2px auto; border-radius: 50%; box-shadow: var(--up); display: grid; place-items: center; position: relative }
+  #dial::before { content: ''; position: absolute; inset: 9px; border-radius: 50%; background: var(--well); box-shadow: var(--in) } #face { position: relative; width: 138px; height: 138px; border-radius: 50%; background: repeating-conic-gradient(from -.7deg, #aaaab1 0 1.4deg, transparent 1.4deg 30deg); display: grid; place-items: center }
+  #face::before { content: ''; position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(var(--card) 60%, transparent 61%); box-shadow: var(--up-s) } #face > div { position: relative; text-align: center } #dialTime { font-size: 20px } #dialNote { font-size: 10px; text-transform: uppercase; color: var(--dim) }
+  #hand { position: absolute; inset: 9px } #hand::before { content: ''; position: absolute; left: calc(50% - 5px); top: 2px; width: 10px; height: 10px; border-radius: 50%; background: var(--red); box-shadow: 0 0 0 4px #e04a5540 }
+  .transport { display: flex; justify-content: space-between; align-items: center; border-radius: 40px; box-shadow: var(--up); padding: 7px 14px } .transport button:not(.dark) { background: none; box-shadow: none }
+  .list { max-height: 105px; overflow: auto; display: grid; gap: 5px; font-size: 13px } .list li { display: flex; gap: 8px; align-items: center }
+
+  .page { overflow: auto; background: var(--card); border-radius: 30px; box-shadow: var(--up); padding: 26px; min-height: 0 } .page h2 { font-size: 27px; margin-bottom: 18px }
+  #thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 18px; margin: 18px 0 } #thumbs button { padding: 7px 7px 9px; border-radius: 20px } #thumbs img { width: 100%; aspect-ratio: 16/9; object-fit: cover; display: block; background: #cfcfd4; border-radius: 14px; margin-bottom: 6px }
+  #settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 20px; align-items: start } #settings > div { border-radius: 24px; padding: 20px; background: var(--well); box-shadow: var(--in) } #settings h3 { font-size: 16px; font-weight: 600; margin-bottom: 12px } #settings button { background: var(--card) } #settings input, #settings select { background: #d5d5da }
+  .field { display: grid; grid-template-columns: 1fr 140px; gap: 8px; align-items: center; margin-bottom: 10px }
+  dialog { background: var(--card); color: var(--text); border: 0; border-radius: 26px; max-width: 92vw } dialog::backdrop { background: #0008 } #big img { max-width: 85vw; max-height: 75vh; display: block; margin-bottom: 12px; border-radius: 16px }
+  #toast { position: fixed; bottom: 34px; left: 50%; transform: translateX(-50%); background: var(--black); color: #fff; padding: 11px 22px; border-radius: 99px; max-width: 80vw; z-index: 9 }
+  @media (min-width: 1500px) { #player { grid-template-columns: 310px minmax(0, 1fr) 310px } }
+  #frame:fullscreen { border-radius: 0; box-shadow: none; aspect-ratio: auto; margin: 0 }
+</style>
+
+<svg hidden>
+  <symbol id="i-owl" viewBox="0 0 24 24"><path d="M5 4c2 1.5 4 2 7 2s5-.5 7-2v9a7 7 0 0 1-14 0z"/><circle cx="9" cy="11" r="1.8"/><circle cx="15" cy="11" r="1.8"/><path d="m11 14.5 1 1.2 1-1.2"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 21h4"/></symbol>
+  <symbol id="i-cam" viewBox="0 0 24 24"><rect x="3" y="7" width="12" height="10" rx="2"/><path d="m15 11 6-3v8l-6-3"/></symbol>
+  <symbol id="i-history" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.5-5.8L4 8.5M4 4v4.5h4.5M12 8v4.5l3 1.5"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="3"/><circle cx="9" cy="10" r="1.5"/><path d="m5 17 5-4 3 2 3-3 4 4"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.5"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.2 2.2M16.2 16.2l2.2 2.2M18.4 5.6l-2.2 2.2M7.8 16.2l-2.2 2.2"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M4 18V6h6l2 2.5h8V18z"/></symbol>
+  <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 10v4h3.5L12 18V6L7.5 10zM15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/></symbol>
+  <symbol id="i-rec" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3" fill="currentColor"/></symbol>
+  <symbol id="i-shot" viewBox="0 0 24 24"><path d="M4 8h3.5L9 5.5h6L16.5 8H20v11H4z"/><circle cx="12" cy="13" r="3.3"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="m14 6-6 6 6 6"/></symbol><symbol id="i-right" viewBox="0 0 24 24"><path d="m10 6 6 6-6 6"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10-6.5z"/></symbol><symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 6v12M15 6v12"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24"><path d="M17 6v12l-9-6zM6 6v12"/></symbol><symbol id="i-next" viewBox="0 0 24 24"><path d="M7 6v12l9-6zM18 6v12"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11m-4-4 4 4 4-4M5 19h14"/></symbol>
+  <symbol id="i-full" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></symbol>
+</svg>
+
+<form id="login">
+  <h1 class="wide">Owl Camera</h1>
+  <label>Recorder address <input id="address" placeholder="192.168.1.64" required></label>
+  <label>Username <input id="user" autocomplete="username" required></label>
+  <label>Password <input id="pass" type="password" autocomplete="current-password" required></label>
+  <label class="check" id="rememberRow" hidden><input type="checkbox" id="remember"> Remember in this Mac's Keychain</label>
+  <button class="dark" id="signin">Sign in</button>
+  <div id="loginNote" class="dim" role="status">Use the same login as the recorder's own web page.</div>
+</form>
+
+<div id="app" hidden>
+  <nav id="rail" role="tablist" aria-orientation="vertical">
+    <div id="logo"><svg><use href="#i-owl"/></svg></div>
+    <button id="bell" title="Alerts" aria-label="Alerts"><svg><use href="#i-bell"/></svg><i class="dot" id="bellDot" hidden></i></button>
+    <button role="tab" data-tab="live" title="Live" aria-label="Live"><svg><use href="#i-cam"/></svg></button>
+    <button role="tab" data-tab="playback" title="Playback" aria-label="Playback"><svg><use href="#i-history"/></svg></button>
+    <button role="tab" data-tab="pictures" title="Pictures" aria-label="Pictures"><svg><use href="#i-image"/></svg></button>
+    <button role="tab" data-tab="config" title="Configuration" aria-label="Configuration"><svg><use href="#i-gear"/></svg></button>
+    <button id="folder" title="Saved files" aria-label="Saved files"><svg><use href="#i-folder"/></svg></button>
+    <button id="logout" title="Sign out" aria-label="Sign out"></button>
+  </nav>
+
+  <header id="top">
+    <h1><span class="dim">Camera</span> <span class="wide" id="camTitle"></span></h1>
+    <select id="camera" aria-label="Camera"></select>
+    <button class="round" id="sound" aria-pressed="false" aria-label="Sound"><svg><use href="#i-sound"/></svg></button>
+    <button class="round" id="record" title="Record what you are watching" aria-label="Record"><svg><use href="#i-rec"/></svg></button>
+    <span class="grow"></span>
+    <form id="find"><svg><use href="#i-search"/></svg><input id="goto" placeholder="Go to time, e.g. 14:30" aria-label="Go to a time on the chosen day"></form>
+    <button class="dark" id="snap"><svg><use href="#i-shot"/></svg>Snapshot</button>
+  </header>
+
+  <div id="player">
+    <div class="card">
+      <div class="head"><span>Planner</span><span class="tag" id="weekday"></span><span class="tag" id="week"></span></div>
+      <div><div id="bigDate" class="wide"></div><div id="bigTime" class="wide"></div></div>
+      <div id="latest" class="well"><div class="grow"><div class="dim">Recorded clips</div><div class="row"><b id="clipCount" class="wide">0</b><span class="black" id="clipDay">Today</span></div></div>
+        <button class="round" id="newest" title="Play the newest clip" aria-label="Play the newest clip"><svg><use href="#i-play"/></svg></button></div>
+      <div class="filters"><button id="onlyKind"><span>Motion</span><strong>0</strong></button><button id="allKinds"><span>Everything</span><strong>0</strong></button></div>
+      <div class="row"><span id="monthName" class="grow" style="font-size:16px"></span><button class="round small" id="monthBack" aria-label="Previous month"><svg><use href="#i-left"/></svg></button><button class="round small" id="monthNext" aria-label="Next month"><svg><use href="#i-right"/></svg></button></div>
+      <div id="calendar" class="well fill"></div>
+    </div>
+
+    <div class="card" id="center">
+      <div class="head"><span id="mode"></span><span class="tag num" id="status" role="status"></span></div>
+      <h2 class="wide" id="title"></h2>
+      <div id="frame"><canvas id="view"></canvas><div id="message"></div><div id="box" hidden></div></div>
+      <canvas id="timeline" data-for="playback" aria-label="Timeline of recordings. Click to jump, scroll to zoom."></canvas>
+      <div class="bar">
+        <button id="back" data-for="playback" title="Back 10 seconds (←)">−10 s</button><button id="fwd" data-for="playback" title="Forward 10 seconds (→)">+10 s</button>
+        <select id="speed" data-for="playback" aria-label="Speed"><option value="0.25">¼×</option><option value="0.5">½×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option></select>
+        <select id="quality" data-for="live" aria-label="Quality"><option value="">High quality</option><option value="1">Low bandwidth</option></select>
+        <span class="grow"></span>
+        <button id="zoomOut" title="Reset zoom" hidden></button><button id="zoomIn" title="Zoom in (or scroll over the picture)">Zoom</button>
+        <button class="round" id="full" title="Full screen" aria-label="Full screen"><svg><use href="#i-full"/></svg></button>
+      </div>
+      <div class="split" data-for="live">
+        <div class="well">
+          <h3>Camera movement</h3><p id="ptzNote" class="dim" style="font-size:12px"></p>
+          <div class="row" style="align-items:start"><div id="pad"></div><div id="pairs"></div></div>
+          <label class="row">Speed <input id="ptzSpeed" class="grow" type="range" min="1" max="7" value="4"></label>
+        </div>
+        <div class="well">
+          <h3>Presets and patrols</h3>
+          <div class="row"><select id="preset" class="grow" aria-label="Preset"></select><button id="presetGo">Go</button><button id="presetSave" title="Store the current position">Store</button></div>
+          <div class="row"><select id="patrol" class="grow" aria-label="Patrol"></select><button id="patrolOn">Start</button><button id="patrolOff">Stop</button></div>
+          <div class="bar" style="gap:8px"><button data-do="light">Light</button><button data-do="wiper">Wiper</button><button data-do="autofocus">Autofocus</button><button data-do="lensreset">Reset lens</button><button data-do="menu">Menu</button><button id="area" aria-pressed="false" title="Then drag a box on the picture">Zoom to area</button></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="head"><span id="listDay">Today</span><span class="tag" id="clipTitle"></span></div>
+      <select id="kind" aria-label="Kind of recording" hidden></select>
+      <ul id="clips" class="well fill"></ul>
+      <div id="dial"><div id="hand"></div><div id="face"><div><div id="dialTime" class="wide"></div><div id="dialNote"></div></div></div></div>
+      <div class="transport" data-for="playback"><button class="round" id="prev" title="Previous clip" aria-label="Previous clip"><svg><use href="#i-prev"/></svg></button><button class="round dark" id="play"></button><button class="round" id="next" title="Next clip" aria-label="Next clip"><svg><use href="#i-next"/></svg></button></div>
+      <div class="transport" data-for="live" style="justify-content:center"><button class="round dark" id="liveToggle"></button></div>
+      <div class="well" data-for="playback">
+        <div class="row" style="margin-bottom:9px"><svg><use href="#i-down"/></svg>Save part of the day</div>
+        <div class="row" style="gap:6px"><input id="cutFrom" placeholder="From 14:30" aria-label="From" class="grow" style="padding:7px 9px"><input id="cutTo" placeholder="To 14:35" aria-label="To" class="grow" style="padding:7px 9px"></div>
+        <button id="cut" class="dark" style="width:100%;margin:10px 0 8px">Download</button><ul id="jobs" class="list"></ul>
+      </div>
+      <div class="well" data-for="live"><div class="row" style="margin-bottom:8px"><svg><use href="#i-bell"/></svg>Alerts</div><p id="alertNote" class="dim" style="font-size:12px">Listening for motion and other alarms.</p><ul id="alerts" class="list"></ul></div>
+    </div>
+  </div>
+
+  <div id="pictures" class="page" hidden>
+    <h2 class="wide">Pictures</h2>
+    <div class="row"><input id="picDay" type="date" aria-label="Day"><button id="picFind" class="dark">Search</button><span id="picNote" class="dim">Pictures stored on the recorder.</span></div>
+    <div id="thumbs"></div><button id="picMore" hidden>Show more</button>
+  </div>
+  <div id="config" class="page" hidden><h2 class="wide">Configuration</h2><div id="settings"></div></div>
+</div>
+<dialog id="big"><img alt="Stored picture"><div class="row"><span id="bigTime" class="grow num"></span><button id="bigSave" class="dark">Save</button><button id="bigClose">Close</button></div></dialog>
+<div id="toast" role="alert" hidden></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const el = (name, props = {}, ...kids) => { const e = Object.assign(document.createElement(name), props); e.append(...kids); return e; };
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const native = window.webkit?.messageHandlers?.owl; // present in the Mac app
+const icon = name => `<svg><use href="#i-${name}"/></svg>`;
+function toggle(id, on, start, stop) { $(id).innerHTML = icon(on ? 'pause' : 'play'); $(id).title = on ? stop : start; $(id).setAttribute('aria-label', $(id).title); }
+let token = '', cam = 1, camName = '', tab = '', device = {}, address = '';
+
+function toast(text) { $('toast').textContent = text; $('toast').hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => $('toast').hidden = true, 6000); }
+const request = (name, body = {}, extra = {}) => fetch(`/api/${name}`, { method: 'POST', headers: { 'X-Session': token, ...extra.headers }, body: body instanceof Blob ? body : JSON.stringify(body), signal: extra.signal });
+async function api(name, body, extra) {
+  const r = await request(name, body, extra);
+  const o = await r.json();
+  if (o.signedOut) signedOut(o.error);
+  if (!r.ok) throw new Error(o.error);
+  return o;
+}
+const act = f => async (...a) => { try { return await f(...a); } catch (e) { toast(e.message); } };
+
+// ---- Times. The recorder writes its own local clock with a "Z"; keep it that way.
+const pad = n => String(n).padStart(2, '0');
+const iso = ms => new Date(ms).toISOString().slice(0, 19) + 'Z';
+const clock = ms => new Date(ms).toISOString().slice(11, 19);
+const nowLocal = () => Date.now() - new Date().getTimezoneOffset() * 60000;
+const DAY = 86400000;
+const length = ms => { const s = Math.round(ms / 1000); return s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${Math.floor(s / 3600)} h ${Math.floor(s % 3600 / 60)} min`; };
+const KINDS = { timing: 'Continuous', cmr: 'Continuous', motion: 'Motion', vmd: 'Motion', alarm: 'Alarm', event: 'Event', allevent: 'Event', manual: 'Manual', linedetection: 'Line crossing', fielddetection: 'Intrusion', facedetection: 'Face', audiodetection: 'Sound', shelteralarm: 'Camera covered', videoloss: 'Video lost', regionentrance: 'Entered area', regionexiting: 'Left area', pir: 'PIR sensor', io: 'Alarm input', diskerror: 'Disk error', diskfull: 'Disk full', illaccess: 'Wrong login attempt' };
+const kindName = t => KINDS[String(t).toLowerCase()] || t || 'Recording';
+
+// ---- Video: receives pictures from the local server, decodes and draws them.
+const ctx = $('view').getContext('2d');
+let run = 0, abort, soundOn = false, audio, audioAt = 0, lastFrame = 0;
+const say = t => { if ($('status').textContent !== t) $('status').textContent = t; };
+const message = t => $('message').textContent = t;
+function stopVideo() { run++; abort?.abort(); }
+
+async function* readMessages(body) {
+  const reader = body.getReader();
+  let buf = new Uint8Array(0);
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return;
+    const next = new Uint8Array(buf.length + value.length);
+    next.set(buf); next.set(value, buf.length); buf = next;
+    let at = 0;
+    while (buf.length - at >= 13) {
+      const v = new DataView(buf.buffer, at), size = v.getUint32(0);
+      if (buf.length - at < 4 + size) break;
+      yield { kind: v.getUint8(4), time: v.getFloat64(5), data: buf.slice(at + 13, at + 4 + size) };
+      at += 4 + size;
+    }
+    buf = buf.slice(at);
+  }
+}
+
+// Plays one stream to its end. Resolves with { error, fatal, finished, frames }.
+async function playStream(id, query, { paced, onTime }) {
+  const out = { error: 'Connection lost.', frames: 0 };
+  const queue = [];
+  let decoder, needKey = true, open = true, base = null, wake = () => {};
+  const my = abort = new AbortController();
+  const alive = () => id === run && !my.signal.aborted;
+  const decode = c => {
+    if (decoder?.state !== 'configured') return;
+    if (!paced && decoder.decodeQueueSize > 60) needKey = true; // fell behind: skip to the next key frame
+    if (c.key) needKey = false;
+    if (!needKey) decoder.decode(new EncodedVideoChunk({ type: c.key ? 'key' : 'delta', timestamp: c.time, data: c.data }));
+  };
+  // Recordings can arrive in bursts, so show each picture when it is due.
+  const pump = (async () => {
+    while (paced) {
+      if (!alive()) return;
+      if (!queue.length) { if (!open) return; await new Promise(r => { wake = r; setTimeout(r, 200); }); continue; }
+      const c = queue[0], now = performance.now();
+      base ??= now + 250 - c.time / 1000;
+      let due = base + c.time / 1000 - now;
+      if (due > 3000 || due < -1000) { base = now - c.time / 1000; due = 0; }
+      if (due > 4) { await wait(due); continue; }
+      queue.shift(); decode(c);
+    }
+  })();
+  try {
+    const res = await request('stream', query, { signal: my.signal });
+    if (!res.ok) throw new Error((await res.json()).error);
+    for await (const m of readMessages(res.body)) {
+      if (!alive()) break;
+      if (m.kind === 0) {
+        const o = JSON.parse(new TextDecoder().decode(m.data));
+        if (o.error) { Object.assign(out, o); continue; }
+        if (o.ready) { $('sound').disabled = !o.audio; $('sound').title = o.audio ? '' : 'No sound in this video'; continue; }
+        if (!window.VideoDecoder) throw Object.assign(new Error('This browser cannot play the video. Use the Mac app or Chrome.'), { fatal: true });
+        const config = { codec: o.codec, optimizeForLatency: true };
+        if (!(await VideoDecoder.isConfigSupported(config)).supported) throw Object.assign(new Error(`This Mac cannot play this video format (${o.codec}).`), { fatal: true });
+        if (decoder && decoder.state !== 'closed') decoder.close();
+        needKey = true;
+        decoder = new VideoDecoder({
+          error(e) { out.error = `The video could not be decoded (${e.message}).`; my.abort(); },
+          output(f) {
+            if (alive()) {
+              const c = $('view');
+              if (c.width !== f.displayWidth || c.height !== f.displayHeight) { c.width = f.displayWidth; c.height = f.displayHeight; }
+              ctx.drawImage(f, 0, 0);
+              if (!out.frames++) message('');
+              lastFrame = performance.now();
+              onTime?.(f.timestamp / 1000);
+            }
+            f.close();
+          },
+        });
+        decoder.configure(config);
+      } else if (m.kind === 3) playSound(m.data);
+      else {
+        const c = { key: m.kind === 1, time: m.time, data: m.data };
+        if (paced) { queue.push(c); wake(); while (queue.length > 300 && alive()) await wait(40); } else decode(c);
+      }
+    }
+  } catch (e) {
+    if (e.name !== 'AbortError') { out.error = e.message; out.fatal ||= Boolean(e.fatal); }
+  }
+  open = false; wake();
+  await pump;
+  if (decoder?.state === 'configured') await Promise.race([decoder.flush().catch(() => {}), wait(1000)]);
+  if (decoder && decoder.state !== 'closed') decoder.close();
+  return out;
+}
+
+function playSound(bytes) {
+  if (!soundOn || !audio) return;
+  const pcm = new Int16Array(bytes.buffer, 0, bytes.length >> 1);
+  if (!pcm.length) return;
+  const b = audio.createBuffer(1, pcm.length, 8000), ch = b.getChannelData(0);
+  for (let i = 0; i < pcm.length; i++) ch[i] = pcm[i] / 32768;
+  if (audioAt < audio.currentTime || audioAt > audio.currentTime + 1.5) audioAt = audio.currentTime + 0.15;
+  const s = audio.createBufferSource(); s.buffer = b; s.connect(audio.destination); s.start(audioAt); audioAt += b.duration;
+}
+
+// ---- Live
+let live = false;
+async function startLive() {
+  stopVideo();
+  const id = run; live = true;
+  toggle('liveToggle', true, 'Watch live', 'Stop'); message('Connecting…');
+  while (id === run) {
+    const r = await playStream(id, { camera: cam, sub: Boolean($('quality').value) }, { onTime: () => say(`${$('view').width} × ${$('view').height}`) });
+    if (id !== run) return;
+    if (r.fatal) { live = false; toggle('liveToggle', false, 'Watch live', 'Stop'); say(''); return message(r.error); }
+    say('Reconnecting…'); message(r.error);
+    await wait(4000);
+  }
+}
+function stopLive() { stopVideo(); live = false; toggle('liveToggle', false, 'Watch live', 'Stop'); say(''); }
+$('liveToggle').onclick = () => live ? stopLive() : startLive();
+$('quality').onchange = () => live && startLive();
+
+// ---- Playback
+let day = 0, month = new Date(), clips = [], shown = [], pos = 0, playing = false, view = { from: 0, span: DAY }, recorded = [];
+const setPlaying = on => { playing = on; toggle('play', on, 'Play (Space)', 'Pause (Space)'); };
+
+async function playFrom(t) {
+  stopVideo();
+  const id = run;
+  setPlaying(true);
+  let failures = 0;
+  while (id === run) {
+    const clip = shown.find(c => c.end > t + 300);
+    if (!clip) { setPlaying(false); say('End of recordings'); if (!lastFrame) message('No recordings after this time.'); break; }
+    const start = Math.max(t, clip.start), speed = Number($('speed').value);
+    pos = start; draw(); mark(clip);
+    if (!lastFrame) message('Loading…');
+    let began = 0, factor = 1;
+    const r = await playStream(id, { camera: cam, start: iso(start), end: iso(Math.max(clip.end, start + 1000)), scale: speed }, {
+      paced: speed === 1,
+      onTime(ms) {
+        began ||= performance.now() - ms / speed;
+        // Some recorders stamp fast playback in recorded time, others in viewing time.
+        const wall = performance.now() - began;
+        if (speed !== 1 && wall > 1500) factor = Math.abs(Math.log(ms / wall / speed)) < Math.abs(Math.log(ms / wall)) ? 1 : speed;
+        pos = Math.min(start + ms * factor, clip.end);
+        say(speed === 1 ? 'Playing' : `Playing at ${speed}×`);
+        if (performance.now() - draw.at > 200) draw();
+      },
+    });
+    if (id !== run) return;
+    if (r.frames) failures = 0;
+    else if (++failures >= 2 || r.fatal) { setPlaying(false); say(''); return message(r.error); }
+    // A dropped connection resumes where it stopped; a finished clip moves on.
+    t = r.frames && !r.finished && pos < clip.end - 3000 ? pos + 500 : clip.end;
+  }
+}
+function pause() { stopVideo(); setPlaying(false); say(''); }
+const seek = t => { if (tab !== 'playback') openTab('playback', true); lastFrame = 0; pos = Math.max(day, Math.min(day + DAY - 1000, t)); playFrom(pos); };
+$('play').onclick = () => playing ? pause() : playFrom(pos);
+$('back').onclick = () => seek(pos - 10000);
+$('fwd').onclick = () => seek(pos + 10000);
+$('prev').onclick = () => { const c = shown.filter(c => c.start < pos - 3000).pop(); if (c) seek(Math.max(c.start, day)); };
+$('next').onclick = () => { const c = shown.find(c => c.start > pos + 500); if (c) seek(c.start); };
+$('speed').onchange = () => playing && playFrom(pos);
+
+function mark(clip) {
+  for (const li of $('clips').children) {
+    const on = li.clip === clip;
+    if (on && !li.classList.contains('now')) li.scrollIntoView({ block: 'nearest' });
+    li.classList.toggle('now', on);
+  }
+}
+
+const loadMonth = act(async () => {
+  const y = month.getFullYear(), m = month.getMonth();
+  $('monthName').textContent = month.toLocaleDateString('en', { month: 'long', year: 'numeric' });
+  recorded = []; drawMonth();
+  const days = await api('month', { camera: cam, year: y, month: m + 1 });
+  if (month.getFullYear() !== y || month.getMonth() !== m) return;
+  recorded = days; drawMonth();
+});
+function drawMonth() {
+  const y = month.getFullYear(), m = month.getMonth(), box = $('calendar');
+  box.replaceChildren(...['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(d => el('span', { className: 'dim', textContent: d })));
+  for (let i = (new Date(y, m, 1).getDay() + 6) % 7; i--;) box.append(el('span'));
+  for (let d = 1; d <= new Date(y, m + 1, 0).getDate(); d++) {
+    const t = Date.UTC(y, m, d), has = recorded.includes(d);
+    const b = el('button', { textContent: d, className: `${has ? 'has' : ''}${t === today() ? ' today' : ''}`, onclick: () => openDay(t) });
+    b.setAttribute('aria-pressed', t === day);
+    b.setAttribute('aria-label', `${d}${has ? ', has recordings' : ''}`);
+    box.append(b);
+  }
+}
+$('monthBack').onclick = () => { month = new Date(month.getFullYear(), month.getMonth() - 1, 1); loadMonth(); };
+$('monthNext').onclick = () => { month = new Date(month.getFullYear(), month.getMonth() + 1, 1); loadMonth(); };
+
+const today = () => Math.floor(nowLocal() / DAY) * DAY;
+const openDay = act(async t => {
+  if (tab !== 'playback') openTab('playback', true);
+  pause(); lastFrame = 0; message('Finding recordings…');
+  const id = run, ok = await loadDay(t);
+  if (id !== run || day !== t) return; // something else was started meanwhile
+  message(ok !== true ? ok || '' : clips.length ? 'Press Play, or pick a clip or a time.' : 'No recordings on this day.');
+});
+// Fills the clip list for a day without touching the video. True, or what went wrong.
+async function loadDay(t) {
+  const same = day === t;
+  day = t;
+  if (!same) { pos = t; clips = shown = []; view = { from: t, span: DAY }; listClips(); }
+  drawMonth(); draw();
+  let found;
+  try { found = await api('day', { camera: cam, from: iso(t), to: iso(t + DAY - 1000) }); } catch (e) { return e.message; }
+  if (day !== t) return '';
+  clips = found.map(c => ({ ...c, start: Date.parse(c.start), end: Date.parse(c.end) }));
+  const keep = $('kind').value, kinds = [...new Set(clips.map(c => kindName(c.type)))];
+  $('kind').replaceChildren(el('option', { value: '', textContent: 'All recordings' }), ...kinds.map(k => el('option', { value: k, textContent: k })));
+  $('kind').hidden = kinds.length < 3;
+  if (kinds.includes(keep)) $('kind').value = keep;
+  filterClips();
+  if (!same || pos === day) pos = Math.max(day, shown[0]?.start ?? day);
+  draw();
+  return true;
+}
+function filterClips() { shown = clips.filter(c => !$('kind').value || kindName(c.type) === $('kind').value); listClips(); draw(); }
+$('kind').onchange = filterClips;
+const dayName = t => t === today() ? 'Today' : new Date(t).toLocaleDateString('en', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+function listClips() {
+  const count = {}, chosen = $('kind').value;
+  for (const c of clips) count[kindName(c.type)] = (count[kindName(c.type)] || 0) + 1;
+  const top = count.Motion ? 'Motion' : Object.keys(count).sort((a, b) => count[b] - count[a])[0] || 'Motion';
+  $('onlyKind').firstChild.textContent = top; $('onlyKind').lastChild.textContent = count[top] || 0; $('onlyKind').kind = top;
+  $('allKinds').lastChild.textContent = clips.length;
+  $('onlyKind').setAttribute('aria-pressed', chosen === top); $('allKinds').setAttribute('aria-pressed', !chosen);
+  $('clipCount').textContent = clips.length; $('clipDay').textContent = $('listDay').textContent = dayName(day);
+  $('clipTitle').textContent = `${shown.length} clip${shown.length === 1 ? '' : 's'}`;
+  $('clips').replaceChildren(...shown.map(c => {
+    const save = el('button', { className: 'round small', innerHTML: icon('down'), title: 'Download this clip', onclick: () => download(c.start, c.end, c.size) });
+    save.setAttribute('aria-label', 'Download this clip');
+    const li = el('li', {}, el('button', { onclick: () => seek(c.start) }, el('b', { className: 'num', textContent: clock(c.start) }),
+      el('span', {}, kindName(c.type), el('small', { textContent: length(c.end - c.start) })), el('i', { className: 'dot' })), save);
+    li.clip = c;
+    return li;
+  }), ...(shown.length ? [] : [el('li', { className: 'dim', textContent: 'No recordings', style: 'padding:10px 12px' })]));
+}
+$('onlyKind').onclick = () => { if ([...$('kind').options].some(o => o.value === $('onlyKind').kind)) { $('kind').value = $('onlyKind').kind; filterClips(); } };
+$('allKinds').onclick = () => { $('kind').value = ''; filterClips(); };
+$('newest').onclick = () => shown.length ? seek(shown.at(-1).start) : toast('There are no clips on this day.');
+$('find').onsubmit = act(async e => { e.preventDefault(); seek(timeOf($('goto').value)); });
+// Date, time and dial: the recording's time in Playback, the current time in Live.
+function tick() {
+  if (!token) return;
+  const t = tab === 'playback' ? pos : nowLocal(), d = new Date(t), put = (id, s) => { if ($(id).textContent !== s) $(id).textContent = s; };
+  put('bigDate', `${pad(d.getUTCDate())}/${pad(d.getUTCMonth() + 1)}`); put('bigTime', clock(t)); put('dialTime', clock(t));
+  put('dialNote', tab === 'playback' ? (playing ? 'Playback' : 'Paused') : live ? 'Live' : 'Stopped');
+  put('weekday', d.toLocaleDateString('en', { weekday: 'short', timeZone: 'UTC' }));
+  const th = new Date(t + (3 - (d.getUTCDay() + 6) % 7) * DAY);
+  put('week', `Wk ${1 + Math.floor((th - Date.UTC(th.getUTCFullYear(), 0, 1)) / (7 * DAY))}`);
+  $('hand').style.transform = `rotate(${d.getUTCSeconds() * 6}deg)`;
+}
+setInterval(tick, 200);
+// While live, pick up new recordings as they are made.
+setInterval(() => { if (token && tab === 'live') loadDay(today()); }, 60000);
+
+function draw() {
+  draw.at = performance.now();
+  const c = $('timeline'), w = c.clientWidth, h = c.clientHeight, dpr = devicePixelRatio;
+  if (!w) return;
+  if (c.width !== w * dpr) { c.width = w * dpr; c.height = h * dpr; }
+  const g = c.getContext('2d'), css = getComputedStyle(document.documentElement), color = n => css.getPropertyValue(n);
+  const x = t => (t - view.from) / view.span * w;
+  g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+  g.fillStyle = color('--edge'); g.fillRect(0, 30, w, 18);
+  g.fillStyle = color('--black');
+  for (const k of shown) { const a = x(k.start), b = x(k.end); if (b > 0 && a < w) g.fillRect(a, 30, Math.max(b - a, 1.5), 18); }
+  const step = [10, 30, 60, 300, 600, 1800, 3600, 7200, 14400].map(s => s * 1000).find(s => s / view.span * w > 62) || 14400000;
+  g.fillStyle = color('--dim'); g.font = '11px -apple-system, sans-serif';
+  for (let t = Math.ceil(view.from / step) * step; t < view.from + view.span; t += step) {
+    g.fillRect(x(t), 17, 1, 7); g.fillText(clock(t).slice(0, step < 60000 ? 8 : 5), x(t) + 3, 15);
+  }
+  if (draw.hover) { g.fillStyle = color('--text'); g.fillRect(x(draw.hover), 24, 1, 30); g.fillText(clock(draw.hover), Math.min(x(draw.hover) + 4, w - 50), 59); }
+  g.fillStyle = color('--red'); g.fillRect(x(pos) - 1, 24, 3, 30);
+}
+const at = e => view.from + (e.clientX - $('timeline').getBoundingClientRect().left) / $('timeline').clientWidth * view.span;
+$('timeline').onclick = e => shown.length && seek(at(e));
+$('timeline').onmousemove = e => { draw.hover = at(e); draw(); };
+$('timeline').onmouseleave = () => { draw.hover = 0; draw(); };
+$('timeline').addEventListener('wheel', e => {
+  e.preventDefault();
+  const t = at(e), old = view.span;
+  if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) view.from += e.deltaX / $('timeline').clientWidth * view.span;
+  else { view.span = Math.max(120000, Math.min(DAY, old * Math.exp(e.deltaY * 0.005))); view.from = t - (t - view.from) * view.span / old; }
+  view.from = Math.max(day, Math.min(day + DAY - view.span, view.from)); draw();
+}, { passive: false });
+addEventListener('resize', () => draw());
+
+// ---- Downloads
+let watching = false;
+const download = act(async (start, end, size) => { await api('download', { camera: cam, name: camName, start: iso(start), end: iso(end), size }); watchJobs(); });
+// "14:30" or "14:30:15" on the chosen day.
+function timeOf(text) {
+  const m = /^\s*(\d{1,2})[:.](\d\d)(?:[:.](\d\d))?\s*$/.exec(text);
+  if (!m || m[1] > 23 || m[2] > 59 || m[3] > 59) throw new Error('Type a time such as 14:30.');
+  return day + ((+m[1] * 60 + +m[2]) * 60 + +(m[3] || 0)) * 1000;
+}
+$('cut').onclick = act(() => download(timeOf($('cutFrom').value), timeOf($('cutTo').value)));
+async function watchJobs() {
+  if (watching) return;
+  watching = true;
+  try {
+    for (let busy = true; busy && token;) {
+      const jobs = await api('jobs');
+      busy = jobs.some(j => ['waiting', 'saving'].includes(j.state));
+      $('jobs').replaceChildren(...jobs.slice(-6).reverse().map(j => {
+        const text = { waiting: 'waiting', saving: j.size ? `${Math.min(99, Math.round(j.bytes / j.size * 100))}%` : `${(j.bytes / 1e6).toFixed(1)} MB`, done: 'saved', failed: j.error, cancelled: 'cancelled' }[j.state];
+        return el('li', {}, el('span', { className: `grow num${j.state === 'failed' ? ' bad' : ''}`, textContent: `${j.label.slice(11)}: ${text}` }),
+          ...(['waiting', 'saving'].includes(j.state) ? [el('button', { textContent: 'Cancel', onclick: act(() => api('cancel', { id: j.id })) })] : []));
+      }));
+      await wait(700);
+    }
+  } catch (e) { toast(e.message); }
+  watching = false;
+}
+
+// ---- Snapshot, recording, sound, zoom, full screen
+const stamp = () => tab === 'playback' ? iso(pos) : iso(nowLocal());
+const fileName = ext => `${camName} ${stamp().slice(0, 19).replace('T', ' ').replace(/:/g, '.')}.${ext}`;
+const store = async (blob, name) => { const { file } = await api('file', blob, { headers: { 'X-Name': encodeURIComponent(name), 'Content-Type': 'application/octet-stream' } }); toast(`Saved ${file}`); };
+$('snap').onclick = act(async () => {
+  if (!lastFrame) throw new Error('There is no picture to save yet.');
+  const name = fileName('png');
+  await store(await new Promise(r => $('view').toBlob(r, 'image/png')), name);
+});
+let recorder;
+$('record').onclick = act(async () => {
+  if (recorder) return recorder.stop();
+  if (!lastFrame) throw new Error('There is no video to record yet.');
+  const type = ['video/mp4;codecs=avc1.640033', 'video/mp4', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t));
+  const parts = [], name = fileName(type.startsWith('video/mp4') ? 'mp4' : 'webm');
+  recorder = new MediaRecorder($('view').captureStream(25), { mimeType: type, videoBitsPerSecond: 12e6 });
+  recorder.ondataavailable = e => parts.push(e.data);
+  recorder.onstop = act(async () => { recorder = null; $('record').classList.remove('on'); $('record').title = 'Record what you are watching'; await store(new Blob(parts, { type }), name); });
+  recorder.start(1000);
+  $('record').classList.add('on'); $('record').title = 'Stop and save the recording'; toast('Recording. Press the button again to stop and save.');
+});
+$('sound').onclick = () => {
+  soundOn = !soundOn; $('sound').setAttribute('aria-pressed', soundOn);
+  if (soundOn) { audio ??= new AudioContext(); audio.resume(); }
+};
+$('full').onclick = () => document.fullscreenElement ? document.exitFullscreen() : $('frame').requestFullscreen();
+$('folder').onclick = act(() => api('folder'));
+
+const z = { k: 1, x: 0, y: 0 };
+function zoom(k, cx, cy) {
+  const f = $('frame'), old = z.k;
+  z.k = Math.max(1, Math.min(10, k));
+  z.x = cx - (cx - z.x) * z.k / old; z.y = cy - (cy - z.y) * z.k / old;
+  z.x = Math.min(0, Math.max(f.clientWidth * (1 - z.k), z.x)); z.y = Math.min(0, Math.max(f.clientHeight * (1 - z.k), z.y));
+  $('view').style.transform = `translate(${z.x}px,${z.y}px) scale(${z.k})`;
+  $('zoomOut').hidden = z.k === 1; $('zoomOut').textContent = `${z.k.toFixed(1)}× reset`;
+}
+$('frame').addEventListener('wheel', e => { e.preventDefault(); const r = $('frame').getBoundingClientRect(); zoom(z.k * Math.exp(-e.deltaY * 0.004), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
+$('zoomIn').onclick = () => zoom(z.k * 1.5, $('frame').clientWidth / 2, $('frame').clientHeight / 2);
+$('zoomOut').onclick = () => zoom(1, 0, 0);
+let areaMode = false;
+$('area').onclick = () => { areaMode = !areaMode; $('area').setAttribute('aria-pressed', areaMode); };
+$('frame').onpointerdown = e => {
+  const r = $('frame').getBoundingClientRect(), sx = e.clientX, sy = e.clientY, ox = z.x, oy = z.y, select = areaMode && tab === 'live', box = $('box');
+  $('frame').setPointerCapture(e.pointerId);
+  $('frame').onpointermove = m => {
+    if (!select) { z.x = ox + m.clientX - sx; z.y = oy + m.clientY - sy; return zoom(z.k, 0, 0); }
+    box.hidden = false;
+    Object.assign(box.style, { left: `${Math.min(sx, m.clientX) - r.left}px`, top: `${Math.min(sy, m.clientY) - r.top}px`, width: `${Math.abs(m.clientX - sx)}px`, height: `${Math.abs(m.clientY - sy)}px` });
+  };
+  $('frame').onpointerup = $('frame').onpointercancel = u => {
+    $('frame').onpointermove = $('frame').onpointerup = $('frame').onpointercancel = null; box.hidden = true;
+    if (!select || u.type === 'pointercancel') return;
+    // The recorder wants 0-255 across the picture, measured from the bottom left.
+    const v = $('view'), fit = Math.min(r.width / v.width, r.height / v.height), pw = v.width * fit, ph = v.height * fit;
+    const c = n => Math.round(Math.max(0, Math.min(1, n)) * 255);
+    const px = x => c(((x - r.left - z.x) / z.k - (r.width - pw) / 2) / pw), py = y => c(1 - ((y - r.top - z.y) / z.k - (r.height - ph) / 2) / ph);
+    command({ action: 'area', x1: px(sx), y1: py(sy), x2: px(u.clientX), y2: py(u.clientY) });
+  };
+};
+
+// ---- Camera movement
+const command = act(q => api('command', { camera: cam, ...q }));
+const strength = () => Math.round($('ptzSpeed').value * 100 / 7);
+let holding = false;
+function hold(button, go, stop) { // moves while pressed
+  const end = () => { if (holding) { holding = false; command(stop); } };
+  button.onpointerdown = e => { button.setPointerCapture(e.pointerId); holding = true; command(go(strength())); };
+  button.onpointerup = button.onpointercancel = end;
+  button.onkeydown = e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); holding = true; command(go(strength())); } };
+  button.onkeyup = button.onblur = end;
+}
+for (const [t, name, p, v] of [['↖', 'Up left', -1, 1], ['↑', 'Up', 0, 1], ['↗', 'Up right', 1, 1], ['←', 'Left', -1, 0], ['⟳', 'Automatic sweep'], ['→', 'Right', 1, 0], ['↙', 'Down left', -1, -1], ['↓', 'Down', 0, -1], ['↘', 'Down right', 1, -1]]) {
+  const b = el('button', { textContent: t, title: name }); b.setAttribute('aria-label', name); $('pad').append(b);
+  if (p === undefined) { let on = false; b.onclick = () => { on = !on; b.setAttribute('aria-pressed', on); command({ action: 'scan', speed: on ? strength() : 0 }); }; }
+  else hold(b, s => ({ action: 'move', pan: p * s, tilt: v * s }), { action: 'move', pan: 0, tilt: 0 });
+}
+for (const [name, action] of [['Zoom', 'zoom'], ['Focus', 'focus'], ['Iris', 'iris']]) {
+  const row = el('div', { className: 'pairs' }, el('span', { textContent: name }));
+  for (const [t, d] of [['−', -1], ['+', 1]]) { const b = el('button', { textContent: t }); b.setAttribute('aria-label', `${name} ${t}`); hold(b, s => ({ action, speed: d * s }), { action, speed: 0 }); row.append(b); }
+  $('pairs').append(row);
+}
+const switches = {};
+for (const b of document.querySelectorAll('[data-do]')) b.onclick = () => {
+  const action = b.dataset.do;
+  if (action === 'menu') return command({ action: 'goto', id: 95 }); // preset 95 opens the camera's own menu
+  if (action === 'light' || action === 'wiper') { switches[action] = !switches[action]; b.setAttribute('aria-pressed', switches[action]); return command({ action, on: switches[action] }); }
+  command({ action });
+};
+for (let i = 1; i <= 8; i++) $('patrol').append(el('option', { value: i, textContent: `Patrol ${i}` }));
+$('presetGo').onclick = () => command({ action: 'goto', id: Number($('preset').value) });
+$('presetSave').onclick = async () => { const id = Number($('preset').value); if (confirm(`Save the camera's current position as preset ${id}? This replaces what is stored there.`) && await command({ action: 'savepreset', id })) toast(`Preset ${id} saved`); };
+$('patrolOn').onclick = () => command({ action: 'patrol', id: Number($('patrol').value), on: true });
+$('patrolOff').onclick = () => command({ action: 'patrol', id: Number($('patrol').value), on: false });
+const loadPtz = act(async () => {
+  $('ptzNote').textContent = '';
+  const { moves, presets } = await api('ptz', { camera: cam });
+  $('ptzNote').textContent = moves ? '' : 'The recorder lists this as a fixed camera, so these controls may do nothing.';
+  $('preset').replaceChildren(...Array.from({ length: 255 }, (_, i) => el('option', { value: i + 1, textContent: presets.find(p => p.id === i + 1)?.name || `Preset ${i + 1}` })));
+});
+
+// ---- Alerts
+let alertRun = 0, alertAbort;
+async function listen() {
+  const id = ++alertRun, last = {};
+  alertAbort?.abort();
+  while (id === alertRun && token) {
+    alertAbort = new AbortController();
+    try {
+      const res = await request('alerts', {}, { signal: alertAbort.signal }), reader = res.body.getReader(), text = new TextDecoder();
+      for (let buf = ''; ;) {
+        const { done, value } = await reader.read();
+        if (done || id !== alertRun) break;
+        buf += text.decode(value, { stream: true });
+        for (let n; (n = buf.indexOf('\n')) >= 0; buf = buf.slice(n + 1)) {
+          if (!n) continue;
+          const a = JSON.parse(buf.slice(0, n));
+          if (a.error) { $('alertNote').textContent = a.error; continue; }
+          // The recorder repeats an alarm while it lasts: show each one once.
+          const key = a.type + a.channel, fresh = Date.now() - (last[key] || 0) > 15000;
+          last[key] = Date.now();
+          if (!fresh) continue;
+          if (tab !== 'live') $('bellDot').hidden = false;
+          $('alerts').prepend(el('li', {}, el('span', { className: 'num', textContent: `${a.time.slice(11, 19)}  ${kindName(a.type)}` })));
+          while ($('alerts').children.length > 50) $('alerts').lastChild.remove();
+        }
+      }
+    } catch {}
+    await wait(8000);
+  }
+}
+
+// ---- Pictures
+let pics = [], picShown = 0, picBlob, picName;
+const picture = async id => { const r = await request('picture', { id }); if (!r.ok) throw new Error((await r.json()).error); return r.blob(); };
+async function morePictures() {
+  const run = pics;
+  for (const p of pics.slice(picShown, picShown += 24)) {
+    const img = el('img', { alt: '' });
+    $('thumbs').append(el('button', { onclick: act(async () => {
+      picBlob = await picture(p.id); picName = `${camName} ${p.time.slice(0, 19).replace('T', ' ').replace(/:/g, '.')}.jpg`;
+      const i = $('big').querySelector('img'); URL.revokeObjectURL(i.src); i.src = URL.createObjectURL(picBlob); $('bigTime').textContent = p.time.slice(0, 19).replace('T', ' '); $('big').showModal();
+    }) }, img, el('span', { className: 'num', textContent: p.time.slice(11, 19) })));
+    try { const b = await picture(p.id); if (run !== pics) return; img.src = URL.createObjectURL(b); img.onload = () => URL.revokeObjectURL(img.src); } catch { img.alt = 'Not available'; }
+  }
+  $('picMore').hidden = picShown >= pics.length;
+}
+$('picFind').onclick = act(async () => {
+  const d = $('picDay').value; if (!d) throw new Error('Choose a day.');
+  pics = []; picShown = 0; $('thumbs').replaceChildren(); $('picMore').hidden = true; $('picNote').textContent = 'Searching…';
+  try { pics = await api('pictures', { camera: cam, from: `${d}T00:00:00Z`, to: `${d}T23:59:59Z` }); } catch (e) { $('picNote').textContent = e.message; return; }
+  $('picNote').textContent = pics.length ? `${pics.length} pictures` : 'No pictures were stored on this day. Snapshots you take in this app are under Saved files.';
+  await morePictures();
+});
+$('picMore').onclick = act(morePictures);
+$('bigClose').onclick = () => $('big').close();
+$('bigSave').onclick = act(() => store(picBlob, picName));
+
+// ---- Configuration
+const LABELS = { videoCodecType: 'Video format', videoQualityControlType: 'Bitrate mode', vbrUpperCap: 'Maximum bitrate (kbit/s)', constantBitRate: 'Bitrate (kbit/s)', maxFrameRate: 'Frame rate', GovLength: 'Key frame every (frames)', brightnessLevel: 'Brightness', contrastLevel: 'Contrast', saturationLevel: 'Saturation', hueLevel: 'Hue', enabled: 'Detect motion', sensitivityLevel: 'Sensitivity' };
+const optionName = (k, v) => k === 'maxFrameRate' ? (v === '0' ? 'Full' : `${v / 100} fps`) : { true: 'On', false: 'Off', vbr: 'Variable', cbr: 'Constant', VBR: 'Variable', CBR: 'Constant' }[v] || v;
+function loadConfig() {
+  const box = $('settings'), id = cam; box.replaceChildren();
+  const card = title => { const d = el('div', {}, el('h3', { textContent: title })), body = el('div', { className: 'dim', textContent: 'Loading…' }); d.append(body); box.append(d); return body; };
+  const info = card('System');
+  act(async () => {
+    const s = await api('status');
+    const lines = [`Model: ${device.model}`, `Firmware: ${device.firmware}`, `Recorder clock: ${s.time.slice(0, 19).replace('T', ' ') || 'unknown'}`,
+      ...s.disks.map(d => `Disk ${d.name}: ${d.status}, ${Math.round(d.free / 1024)} GB free of ${Math.round(d.capacity / 1024)} GB`),
+      ...s.cameras.map(c => `Camera ${c.id}: ${c.online ? 'online' : 'offline'}`)];
+    info.className = ''; info.replaceChildren(...lines.map(t => el('p', { textContent: t, style: 'margin:0 0 6px' })), el('div', { className: 'row', style: 'flex-wrap:wrap;margin-top:12px' },
+      el('button', { textContent: 'Set clock from this Mac', onclick: act(async () => { if (confirm("Set the recorder's clock to this Mac's time? If it was set automatically from the internet, that is switched off.")) { await api('clock'); toast('Clock set'); loadConfig(); } }) }),
+      el('button', { textContent: 'Restart recorder', onclick: act(async () => { if (confirm('Restart the recorder? It stops recording for a few minutes.')) { await api('restart'); toast('The recorder is restarting'); } }) })));
+  })();
+  for (const [page, title] of [['image', 'Picture'], ['motion', 'Motion detection'], ['main', 'High quality video'], ['sub', 'Low bandwidth video']]) {
+    const body = card(title);
+    const show = fields => {
+      const inputs = {};
+      body.className = '';
+      body.replaceChildren(...Object.entries(fields).map(([k, f]) => {
+        const choices = f.type === 'bool' ? ['true', 'false'] : f.options;
+        const i = inputs[k] = choices ? el('select', {}, ...[...new Set([f.value, ...choices])].map(o => el('option', { value: o, textContent: optionName(k, o) }))) : el('input', { type: 'number', min: f.min, max: f.max });
+        i.value = f.value;
+        return el('label', { className: 'field' }, LABELS[k] || k, i);
+      }), el('button', { textContent: 'Save', onclick: act(async () => {
+        const values = Object.fromEntries(Object.entries(inputs).filter(([k, i]) => i.value !== fields[k].value).map(([k, i]) => [k, i.value]));
+        if (!Object.keys(values).length) return toast('Nothing changed');
+        if (!confirm(`Change these settings on the recorder?\n\n${Object.entries(values).map(([k, v]) => `${LABELS[k] || k}: ${optionName(k, fields[k].value)} → ${optionName(k, v)}`).join('\n')}`)) return;
+        show(await api('save', { camera: id, page, values })); toast('Saved');
+      }) }));
+    };
+    api('settings', { camera: id, page }).then(show, e => body.textContent = e.message);
+  }
+  const more = card('Everything else');
+  more.replaceChildren(el('p', { style: 'margin:0', textContent: `Users, network, recording schedule and disk setup are on the recorder's own page: http://${address}` }));
+}
+
+// ---- Tabs, keys, sign in
+$('bell').onclick = () => { openTab('live'); $('alertNote').scrollIntoView({ block: 'nearest' }); };
+function openTab(name, keepDay) {
+  if (tab === name) return;
+  if (recorder) recorder.stop();
+  stopVideo(); live = false; setPlaying(false); tab = name; lastFrame = 0; zoom(1, 0, 0); say('');
+  ctx.clearRect(0, 0, $('view').width, $('view').height);
+  for (const b of document.querySelectorAll('[data-tab]')) b.setAttribute('aria-selected', b.dataset.tab === name);
+  for (const e of document.querySelectorAll('[data-for]')) e.hidden = e.dataset.for !== name;
+  $('player').hidden = !['live', 'playback'].includes(name); $('pictures').hidden = name !== 'pictures'; $('config').hidden = name !== 'config';
+  $('mode').textContent = { live: 'Live', playback: 'Playback' }[name] || '';
+  $('title').textContent = camName; $('camTitle').textContent = camName;
+  if (name === 'live') { $('bellDot').hidden = true; startLive(); loadPtz(); if (!recorded.length) loadMonth(); loadDay(today()); }
+  if (name === 'playback' && !keepDay) { loadMonth(); openDay(day || today()); }
+  if (name === 'pictures') $('picDay').value ||= iso(nowLocal()).slice(0, 10);
+  if (name === 'config') loadConfig();
+}
+for (const b of document.querySelectorAll('[data-tab]')) b.onclick = () => openTab(b.dataset.tab);
+$('camera').onchange = () => { recorded = []; cam = Number($('camera').value); camName = $('camera').selectedOptions[0].textContent; day = 0; clips = shown = []; const t = tab; tab = ''; openTab(t); };
+addEventListener('keydown', e => {
+  if (!token || e.metaKey || e.ctrlKey || /INPUT|SELECT|BUTTON/.test(e.target.tagName) || tab !== 'playback') return;
+  const b = { ' ': 'play', ArrowLeft: 'back', ArrowRight: 'fwd' }[e.key];
+  if (b) { e.preventDefault(); $(b).click(); }
+});
+
+function signedOut(note = '') {
+  if (recorder) { recorder.onstop = null; recorder.stop(); recorder = null; }
+  stopVideo(); alertRun++; alertAbort?.abort(); token = ''; tab = ''; day = 0;
+  $('alerts').replaceChildren(); $('jobs').replaceChildren(); $('thumbs').replaceChildren(); pics = [];
+  $('app').hidden = true; $('login').hidden = false; $('loginNote').textContent = note; $('loginNote').className = 'dim';
+}
+async function signIn(user, pass, remember) {
+  $('signin').disabled = true; $('loginNote').className = 'dim'; $('loginNote').textContent = 'Signing in…';
+  try {
+    const r = await api('login', { address: $('address').value, user, pass });
+    ({ token, device, address } = r);
+    if (native) await native.postMessage(remember ? { action: 'save', address, user, pass } : { action: 'forget' });
+    $('camera').replaceChildren(...r.cameras.map(c => el('option', { value: c.id, textContent: c.name })));
+    $('camera').hidden = r.cameras.length < 2;
+    cam = r.cameras[0].id; camName = r.cameras[0].name; month = new Date();
+    $('logout').textContent = user.slice(0, 2).toUpperCase(); recorded = [];
+    $('login').hidden = true; $('app').hidden = false;
+    openTab('live'); listen();
+  } catch (e) {
+    $('loginNote').textContent = e.message; $('loginNote').className = 'bad';
+    // Never retry a saved login the recorder has refused.
+    if (native && /password|locked/i.test(e.message)) native.postMessage({ action: 'forget' });
+  }
+  $('signin').disabled = false;
+}
+$('login').onsubmit = e => { e.preventDefault(); const p = $('pass').value; $('pass').value = ''; signIn($('user').value, p, $('remember').checked); };
+$('logout').onclick = act(async () => { if (native) await native.postMessage({ action: 'forget' }); $('remember').checked = false; await api('logout'); signedOut('Signed out.'); });
+(async () => {
+  $('address').value = (await api('hello')).address;
+  if (!native) return;
+  $('rememberRow').hidden = false;
+  const s = await native.postMessage({ action: 'load' });
+  if (s?.user) { $('address').value = s.address; $('user').value = s.user; $('remember').checked = true; signIn(s.user, s.pass, true); }
+})();
+</script>
+</html>
