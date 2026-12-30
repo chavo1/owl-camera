@@ -20,13 +20,16 @@ Not included: two-way talk, user accounts, network settings, recording schedules
 
 ## Start
 
-You need a Mac with [Node.js](https://nodejs.org) 20 or later. There is nothing else to install.
+You need a Mac with [Node.js](https://nodejs.org) 20 or later.
 
 ```bash
 git clone https://github.com/chavo1/owl-camera.git
 cd owl-camera
+npm install
 npm start
 ```
+
+`npm install` is only needed the first time. It finishes at once, because the app uses no npm modules.
 
 Your browser opens http://localhost:8110. Enter the recorder's address (for example `192.168.1.64`) and the username and password you use on the recorder's own page.
 
