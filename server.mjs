@@ -16,7 +16,6 @@ import * as control from './src/control.mjs';
 const PAGE = new URL('./index.html', import.meta.url);
 const SAVE_DIR = process.env.OWL_SAVE_DIR || join(homedir(), 'Movies', 'Owl Camera');
 const CONFIG_DIR = process.env.OWL_CONFIG_DIR || join(homedir(), 'Library', 'Application Support', 'Owl Camera');
-const CONFIG = join(CONFIG_DIR, 'config.json');
 const LOG = join(CONFIG_DIR, 'video.log');
 const TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/;
 const sessions = new Map();
@@ -29,15 +28,11 @@ const camera = n => number(n, 1, 256);
 const track = q => camera(q.camera) * 100 + 1;
 
 // Notes about recent streams, for finding faults. Holds no login and no video.
-try { writeFileSync(LOG, ''); } catch {}
+try { mkdirSync(CONFIG_DIR, { recursive: true }); writeFileSync(LOG, ''); } catch {}
 let logged = 0;
 function log(text) {
   if ((logged += text.length) > 1e6) return;
   try { appendFileSync(LOG, `${new Date().toISOString()} ${text}\n`); } catch {}
-}
-
-function savedAddress() {
-  try { return String(JSON.parse(readFileSync(CONFIG, 'utf8')).address || ''); } catch { return ''; }
 }
 
 function parseAddress(text) {
@@ -72,8 +67,6 @@ const api = {
     const rec = new Recorder({ host, httpPort, rtspPort: Number(process.env.OWL_RTSP_PORT || 554), user: q.user, pass: q.pass });
     const device = await rec.device();
     const cameras = await rec.cameras();
-    mkdirSync(CONFIG_DIR, { recursive: true });
-    writeFileSync(CONFIG, JSON.stringify({ address }));
     const token = randomBytes(24).toString('hex');
     sessions.set(token, { rec, jobs: new Map(), pictures: [], stops: new Set() });
     return { token, device, cameras, address };
@@ -230,7 +223,6 @@ const server = http.createServer(async (req, res) => {
     const name = /^\/api\/(\w+)$/.exec(req.url)?.[1];
     if (req.method !== 'POST' || !name) return reply(404, { error: 'Not found' });
     if (req.headers.origin !== `http://${req.headers.host}`) return reply(403, { error: 'Forbidden' });
-    if (name === 'hello') return reply(200, { address: savedAddress() });
 
     const token = req.headers['x-session'];
     const s = sessions.get(token);

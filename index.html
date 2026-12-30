@@ -104,7 +104,7 @@
 
 <form id="login">
   <h1 class="wide">Owl Camera</h1>
-  <label>Recorder address <input id="address" placeholder="192.168.1.64" required></label>
+  <label>Recorder address <input id="address" placeholder="x.x.x.x" autocomplete="off" required></label>
   <label>Username <input id="user" autocomplete="username" required></label>
   <label>Password <input id="pass" type="password" autocomplete="current-password" required></label>
   <label class="check" id="rememberRow" hidden><input type="checkbox" id="remember"> Remember in this Mac's Keychain</label>
@@ -806,7 +806,6 @@ async function signIn(user, pass, remember) {
 $('login').onsubmit = e => { e.preventDefault(); const p = $('pass').value; $('pass').value = ''; signIn($('user').value, p, $('remember').checked); };
 $('logout').onclick = act(async () => { if (native) await native.postMessage({ action: 'forget' }); $('remember').checked = false; await api('logout'); signedOut('Signed out.'); });
 (async () => {
-  $('address').value = (await api('hello')).address;
   if (!native) return;
   $('rememberRow').hidden = false;
   const s = await native.postMessage({ action: 'load' });
