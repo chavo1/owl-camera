@@ -42,6 +42,22 @@ npm run build
 
 Then move `build/Owl Camera.app` to your Applications folder. macOS asks once for permission to reach devices on your network.
 
+## Delete the Mac app
+
+1. Quit Owl Camera.
+2. In your Applications folder, drag **Owl Camera** to the Trash.
+3. To remove its settings and saved login as well, run:
+
+```bash
+rm -rf ~/Library/"Application Support"/"Owl Camera" ~/Library/WebKit/local.owl-camera
+defaults delete local.owl-camera
+security delete-generic-password -s "Owl Camera"
+```
+
+If the last two commands say that nothing was found, there was nothing to remove.
+
+Your snapshots, recordings and downloads stay in `Movies/Owl Camera`. Delete that folder too if you no longer want them. Nothing on the recorder is changed.
+
 ## How it works
 
 A small local server (`server.mjs`) talks to the recorder: video over RTSP, everything else over its HTTP interface (ISAPI). The page (`index.html`) decodes the video with WebCodecs. The Mac app is a window around that page.
