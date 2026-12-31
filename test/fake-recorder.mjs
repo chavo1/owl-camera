@@ -1,5 +1,6 @@
 // A pretend recorder for tests: login "demo" / "demo". POST a clip (JSON list of
 // base64 Annex B pictures, 25 per second) to /clip first; GET /log shows what was asked of it.
+// FAKE_SILENT=1: recordings end in silence, as on real recorders. FAKE_SILENT=clip: also after each clip.
 import net from 'node:net';
 import http from 'node:http';
 import { createHash } from 'node:crypto';
@@ -10,7 +11,8 @@ let clip = [];
 const log = [], alarms = new Set();
 const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 const at = t => `${today}T${t}Z`;
-const CLIPS = [['01:00:00', '01:00:08', 'motion'], ['01:00:20', '01:00:26', 'motion'], ['09:30:00', '09:45:00', 'timing'], ['13:10:00', '13:10:40', 'LineDetection']];
+const CLIPS = [['01:00:00', '01:00:08', 'motion'], ['01:00:20', '01:00:26', 'motion'], ['09:30:00', '09:45:00', 'timing'], ['13:10:00', '13:10:40', 'LineDetection'],
+  ['14:00:00', '14:00:06', 'motion'], ['14:00:06', '14:00:10', 'timing'], ['14:00:10', '14:00:16', 'motion'], ['14:00:30', '14:00:35', 'motion']];
 const settings = {
   color: '<Color><brightnessLevel>50</brightnessLevel><contrastLevel>50</contrastLevel><saturationLevel>50</saturationLevel></Color>',
   motion: '<MotionDetection><enabled>true</enabled><MotionDetectionLayout><sensitivityLevel>40</sensitivityLevel><layout><gridMap>ff</gridMap></layout></MotionDetectionLayout></MotionDetection>',
@@ -93,12 +95,14 @@ net.createServer(s => {
       if (m !== 'PLAY') continue;
       const scale = Number(/Scale: ([\d.]+)/.exec(x)?.[1] || 1), span = /starttime=(\w+)&endtime=(\w+)/.exec(uri);
       const ms = t => Date.parse(t.replace(/(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)/, '$1-$2-$3T$4:$5:$6'));
-      const total = span ? (ms(span[2]) - ms(span[1])) / 40 : Infinity;
+      const silent = process.env.FAKE_SILENT, from = span && ms(span[1]);
+      const until = span && Math.min(ms(span[2]), ...(silent === 'clip' ? CLIPS.map(c => Date.parse(at(c[1]))).filter(e => e > from) : []));
+      const total = span ? (until - from) / 40 : Infinity;
       let i = 0, q = 65500, aq = 0;
       const pkt = (ch, pt, seq, p, mk, ts) => { const h = Buffer.alloc(16); h[0] = 36; h[1] = ch; h.writeUInt16BE(12 + p.length, 2); h[4] = 128; h[5] = pt | (mk ? 128 : 0); h.writeUInt16BE(seq & 65535, 6); h.writeUInt32BE(ts >>> 0, 8); s.write(Buffer.concat([h, p])); };
       if (!clip.length) { s.end(); continue; }
       timer = setInterval(() => {
-        if (i >= total) { clearInterval(timer); s.write(Buffer.from([36, 1, 0, 8, 0x81, 203, 0, 1, 0, 0, 0, 0])); return; }
+        if (i >= total) { clearInterval(timer); if (!silent) s.write(Buffer.from([36, 1, 0, 8, 0x81, 203, 0, 1, 0, 0, 0, 0])); return; }
         const ts = 4294960000 + i * 3600, ns = [...splitAnnexB(clip[i++ % clip.length])];
         ns.forEach((n, k) => {
           const l = k === ns.length - 1;

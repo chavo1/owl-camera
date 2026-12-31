@@ -251,17 +251,50 @@ async function* readMessages(body) {
 }
 
 // Plays one stream to its end. Resolves with { error, fatal, finished, frames }.
-async function playStream(id, query, { paced, onTime }) {
+async function playStream(id, query, { paced, onTime, isEnd }) {
   const out = { error: 'Connection lost.', frames: 0 };
   const queue = [];
   let decoder, needKey = true, open = true, base = null, wake = () => {};
   const my = abort = new AbortController();
   const alive = () => id === run && !my.signal.aborted;
+  // Many recorders go silent at the end of a clip without saying so. Do not wait for more there.
+  const net = new AbortController();
+  my.signal.addEventListener('abort', () => net.abort());
+  let arrived = 0, newest = 0, holding = false;
+  const quiet = isEnd && setInterval(() => {
+    if (arrived && !holding && performance.now() - arrived > 800 && isEnd(newest)) { out.finished = true; net.abort(); }
+  }, 100);
+  // Decoders hold some pictures back and release them together at each key frame. Showing them
+  // at once would make the video jump and pause, so each one waits for its own time, plus the
+  // longest delay seen so far.
+  const due = new Map(), ready = [];
+  let lag = 0, timer = 0;
+  const show = () => {
+    timer = 0;
+    while (ready.length) {
+      const left = ready[0].at + lag - performance.now();
+      if (left > 2 && alive() && ready.length < 24) { timer = setTimeout(show, left); return; }
+      drawPicture(ready.shift().f);
+    }
+  };
+  const drawPicture = f => {
+    if (alive()) {
+      const c = $('view');
+      if (c.width !== f.displayWidth || c.height !== f.displayHeight) { c.width = f.displayWidth; c.height = f.displayHeight; }
+      ctx.drawImage(f, 0, 0);
+      if (!out.frames++) message('');
+      lastFrame = performance.now();
+      onTime?.(f.timestamp / 1000);
+    }
+    f.close();
+  };
   const decode = c => {
     if (decoder?.state !== 'configured') return;
     if (!paced && decoder.decodeQueueSize > 60) needKey = true; // fell behind: skip to the next key frame
     if (c.key) needKey = false;
-    if (!needKey) decoder.decode(new EncodedVideoChunk({ type: c.key ? 'key' : 'delta', timestamp: c.time, data: c.data }));
+    if (needKey) return;
+    due.set(c.time, c.due ?? performance.now());
+    decoder.decode(new EncodedVideoChunk({ type: c.key ? 'key' : 'delta', timestamp: c.time, data: c.data }));
   };
   // Recordings can arrive in bursts, so show each picture when it is due.
   const pump = (async () => {
@@ -270,14 +303,14 @@ async function playStream(id, query, { paced, onTime }) {
       if (!queue.length) { if (!open) return; await new Promise(r => { wake = r; setTimeout(r, 200); }); continue; }
       const c = queue[0], now = performance.now();
       base ??= now + 250 - c.time / 1000;
-      let due = base + c.time / 1000 - now;
-      if (due > 3000 || due < -1000) { base = now - c.time / 1000; due = 0; }
-      if (due > 4) { await wait(due); continue; }
-      queue.shift(); decode(c);
+      let left = base + c.time / 1000 - now;
+      if (left > 3000 || left < -1000) { base = now - c.time / 1000; left = 0; }
+      if (left > 4) { await wait(left); continue; }
+      queue.shift(); c.due = base + c.time / 1000; decode(c);
     }
   })();
   try {
-    const res = await request('stream', query, { signal: my.signal });
+    const res = await request('stream', query, { signal: net.signal });
     if (!res.ok) throw new Error((await res.json()).error);
     for await (const m of readMessages(res.body)) {
       if (!alive()) break;
@@ -293,30 +326,31 @@ async function playStream(id, query, { paced, onTime }) {
         decoder = new VideoDecoder({
           error(e) { out.error = `The video could not be decoded (${e.message}).`; my.abort(); },
           output(f) {
-            if (alive()) {
-              const c = $('view');
-              if (c.width !== f.displayWidth || c.height !== f.displayHeight) { c.width = f.displayWidth; c.height = f.displayHeight; }
-              ctx.drawImage(f, 0, 0);
-              if (!out.frames++) message('');
-              lastFrame = performance.now();
-              onTime?.(f.timestamp / 1000);
-            }
-            f.close();
+            const now = performance.now(), at = due.get(f.timestamp) ?? now;
+            due.delete(f.timestamp);
+            if (now - at > lag) lag = Math.min(now - at + 15, isEnd ? 1500 : 500);
+            ready.push({ f, at });
+            if (!timer) show();
           },
         });
         decoder.configure(config);
       } else if (m.kind === 3) playSound(m.data);
       else {
         const c = { key: m.kind === 1, time: m.time, data: m.data };
-        if (paced) { queue.push(c); wake(); while (queue.length > 300 && alive()) await wait(40); } else decode(c);
+        newest = m.time / 1000;
+        if (paced) { queue.push(c); wake(); holding = true; while (queue.length > 300 && alive()) await wait(40); holding = false; } else decode(c);
+        arrived = performance.now();
       }
     }
   } catch (e) {
     if (e.name !== 'AbortError') { out.error = e.message; out.fatal ||= Boolean(e.fatal); }
   }
+  clearInterval(quiet);
   open = false; wake();
   await pump;
   if (decoder?.state === 'configured') await Promise.race([decoder.flush().catch(() => {}), wait(1000)]);
+  while (ready.length && alive()) await wait(20);
+  clearTimeout(timer); show();
   if (decoder && decoder.state !== 'closed') decoder.close();
   return out;
 }
@@ -353,6 +387,18 @@ $('quality').onchange = () => live && startLive();
 let day = 0, month = new Date(), clips = [], shown = [], pos = 0, playing = false, view = { from: 0, span: DAY }, recorded = [];
 const setPlaying = on => { playing = on; toggle('play', on, 'Play (Space)', 'Pause (Space)'); };
 
+// Clips that follow each other without a break, to be played as one stream.
+function following(first) {
+  const group = [first];
+  let missing = 0;
+  for (const c of shown.slice(shown.indexOf(first) + 1)) {
+    const gap = c.start - group.at(-1).end;
+    if (gap > 1000 || c.end <= group.at(-1).end || (missing += Math.max(0, gap)) > 2000) break;
+    group.push(c);
+  }
+  return group;
+}
+
 async function playFrom(t) {
   stopVideo();
   const id = run;
@@ -362,17 +408,21 @@ async function playFrom(t) {
     const clip = shown.find(c => c.end > t + 300);
     if (!clip) { setPlaying(false); say('End of recordings'); if (!lastFrame) message('No recordings after this time.'); break; }
     const start = Math.max(t, clip.start), speed = Number($('speed').value);
+    const group = following(clip), end = group.at(-1).end;
     pos = start; draw(); mark(clip);
     if (!lastFrame) message('Loading…');
-    let began = 0, factor = 1;
-    const r = await playStream(id, { camera: cam, start: iso(start), end: iso(Math.max(clip.end, start + 1000)), scale: speed }, {
+    let began = 0, factor = 1, marked = clip;
+    const r = await playStream(id, { camera: cam, start: iso(start), end: iso(Math.max(end, start + 1000)), scale: speed }, {
       paced: speed === 1,
+      isEnd: ms => group.some(c => { const left = c.end - (start + ms * factor); return left < 1200 && left > -600; }),
       onTime(ms) {
         began ||= performance.now() - ms / speed;
         // Some recorders stamp fast playback in recorded time, others in viewing time.
         const wall = performance.now() - began;
         if (speed !== 1 && wall > 1500) factor = Math.abs(Math.log(ms / wall / speed)) < Math.abs(Math.log(ms / wall)) ? 1 : speed;
-        pos = Math.min(start + ms * factor, clip.end);
+        pos = Math.min(start + ms * factor, end);
+        const now = group.find(c => c.end > pos) || group.at(-1);
+        if (now !== marked) mark(marked = now);
         say(speed === 1 ? 'Playing' : `Playing at ${speed}×`);
         if (performance.now() - draw.at > 200) draw();
       },
@@ -381,7 +431,9 @@ async function playFrom(t) {
     if (r.frames) failures = 0;
     else if (++failures >= 2 || r.fatal) { setPlaying(false); say(''); return message(r.error); }
     // A dropped connection resumes where it stopped; a finished clip moves on.
-    t = r.frames && !r.finished && pos < clip.end - 3000 ? pos + 500 : clip.end;
+    if (!r.frames) t = clip.end;
+    else if (r.finished) t = (group.find(c => c.end > pos - 1500) || group.at(-1)).end;
+    else t = pos < end - 3000 ? pos + 500 : end;
   }
 }
 function pause() { stopVideo(); setPlaying(false); say(''); }
