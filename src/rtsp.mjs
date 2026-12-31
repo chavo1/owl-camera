@@ -53,6 +53,7 @@ export class Rtsp {
   constructor({ host, port = 554, user, pass, path, query = '', scale = 1, audio = false, playback = false, log = () => {}, on }) {
     Object.assign(this, { user, pass, scale, wantAudio: audio, playback, log, on });
     this.count = { frames: 0, held: 0, gaps: 0, nal: {}, channel: {}, payload: {} };
+    this.pace = { late: [], jumps: [], worst: 0 };
     this.url = `rtsp://${host}:${port}${path}${query}`;
     this.buf = Buffer.alloc(0);
     this.cseq = 0;
@@ -73,7 +74,18 @@ export class Rtsp {
   }
 
   // For the log: what arrived, never any picture or login data.
-  summary() { return JSON.stringify({ ...this.count, sets: Object.keys(this.sets), codec: this.codec, videoCh: this.videoCh, audioCh: this.audioCh }); }
+  summary() { return JSON.stringify({ ...this.count, sets: Object.keys(this.sets), codec: this.codec, videoCh: this.videoCh, audioCh: this.audioCh, pace: this.pace }); }
+
+  // For the log: pictures that arrived late, or whose times are uneven, as [second, milliseconds].
+  measure(step) {
+    const ms = (this.time || 0) * 1000 / this.clock, behind = performance.now() - ms, { pace } = this;
+    this.best = Math.min(this.best ?? behind, behind);
+    const late = Math.round(behind - this.best), at = Number((ms / 1000).toFixed(2));
+    pace.worst = Math.max(pace.worst, late);
+    if (late > 100 && pace.late.length < 60) pace.late.push([at, late]);
+    const gap = Math.round(step * 1000 / this.clock);
+    if ((gap > 60 || gap < 20) && step && pace.jumps.length < 60) pace.jumps.push([at, gap]);
+  }
 
   pause() { if (!this.paused) { this.paused = true; this.sock.pause(); } }
   resume() { if (this.paused) { this.paused = false; this.sock.resume(); } }
@@ -314,8 +326,10 @@ export class Rtsp {
       const name = codecString(this.codec, sets.sps);
       if (name !== this.sentCodec) this.on.config(this.sentCodec = name);
     }
-    if (this.lastTs !== undefined) this.time = (this.time || 0) + ((this.ts - this.lastTs) | 0);
+    const step = this.lastTs === undefined ? 0 : (this.ts - this.lastTs) | 0;
+    this.time = (this.time || 0) + step;
     this.lastTs = this.ts;
+    if (this.playback && this.scale === 1) this.measure(step);
     this.count.frames = this.frames = (this.frames || 0) + 1;
     const units = key ? [sets.vps, sets.sps, sets.pps, ...nals].filter(Boolean) : nals;
     this.on.frame(key, Math.round((this.time || 0) * 1e6 / this.clock), Buffer.concat(units.flatMap(n => [START, n])));
